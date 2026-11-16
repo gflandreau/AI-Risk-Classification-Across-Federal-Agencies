@@ -1,0 +1,5 @@
+project:
+  type: default
+  render:
+    - analysis/01_clean.qmd
+    - analysis/02_eda.qmd

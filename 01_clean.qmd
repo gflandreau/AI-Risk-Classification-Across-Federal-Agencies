@@ -1,0 +1,23 @@
+---
+title: "01 – Data cleaning"
+author: "Grace Flandreau"
+format:
+  html:
+    embed-resources: true
+    toc: true
+execute:
+  warning: false
+  message: false
+---
+
+## AQM Final Project
+
+### Setup
+```{r setup}
+library(tidyverse)
+library(here)
+library(yaml)
+library(lme4)
+
+
+```
