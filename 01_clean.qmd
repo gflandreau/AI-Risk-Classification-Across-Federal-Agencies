@@ -10,14 +10,12 @@ execute:
   message: false
 ---
 
-## AQM Final Project
-
-### Setup
+## Setup
 ```{r setup}
 library(tidyverse)
 library(here)
 library(yaml)
-library(lme4)
+
 
 
 ```
