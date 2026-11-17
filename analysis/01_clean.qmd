@@ -15,7 +15,193 @@ execute:
 library(tidyverse)
 library(here)
 library(yaml)
-
+library(knitr)
 
 
 ```
+
+## Read Raw Data
+
+The repository contains two 2024 files. I use 2024_consolidated_ai_inventory_raw_v2.csv (2,133 use cases, 41 agencies), which matches the README totals; the original file (1,757 use cases) predates OMB’s addition of 376 use cases.
+
+```{r read-raw}
+raw <- read_csv(
+  here("data", "raw", "2024_consolidated_ai_inventory_raw_v2.csv"),
+  locale = locale(encoding = "windows-1252"),
+  col_types = cols(.default = col_character()),
+  name_repair = "minimal"
+)
+dim(raw)
+stopifnot(nrow(raw) == 2133)
+```
+## Column Map
+
+The raw column names are full survey questions. This table lists each
+column's position so the variables I use can be selected reliably.
+
+```{r column-map}
+tibble(pos = seq_along(raw), question = str_trunc(names(raw), 90)) |>
+  print(n = Inf)
+```
+
+## Data Dictionary
+
+```{r dictionary}
+dict <- read_yaml(here("data", "raw", "data_dictionary.yaml"))
+fields <- dict$fields
+
+tibble(
+  i        = seq_along(fields),
+  name     = map_chr(fields, "name"),
+  required = map_lgl(fields, \(f) isTRUE(f$constraints$required))
+) |>
+  print(n = Inf)
+```
+Agencies self-classify each use case. Under OMB M-24-10, use cases in Appendix I categories are presumed rights- or safety-impacting, and an agency may only classify one as “Neither” through a formal determination by its Chief AI Officer. The outcome therefore reflects agency judgment within a presumption framework, which is why agency-level variation is substantively meaningful.
+
+## Select and Rename
+
+I kept the columns needed for the outcome, the clustering levels, and candidate predictors, and gave them short snake_case names. The checks confirm each position points to the intended question. 
+
+```{r select-rename}
+q <- names(raw)
+stopifnot(
+  str_detect(q[2],  "^Agency$"),
+  str_detect(q[4],  "Bureau"),
+  str_detect(q[5],  "Topic Area"),
+  str_detect(q[10], "Stage of Development"),
+  str_detect(q[11], "rights-impacting"),
+  str_detect(q[23], "personally identifiable"),
+  str_detect(q[31], "custom-developed code")
+)
+
+d <- raw |>
+  select(
+    use_case        = 1,
+    agency_name     = 2,
+    agency          = 3,
+    bureau          = 4,
+    topic_raw       = 5,
+    commercial_raw  = 7,
+    purpose         = 8,
+    outputs         = 9,
+    stage_raw       = 10,
+    impact_raw      = 11,
+    date_init_raw   = 12,
+    dev_method_raw  = 16,
+    pii_raw         = 23,
+    custom_code_raw = 31
+  ) |>
+  mutate(across(everything(), str_squish))
+
+glimpse(d)
+```
+## Outcome
+
+```{r impact-values}
+
+d |> count(impact_raw, sort = T)
+```
+
+Impacting: Both (195), Rights-Impacting (131), Safety-impacting (20), Safety-Impacting (5). That totals 351, which matches the README.
+
+Not impacting: Neither (1,722).
+
+Doesn’t fit either group: NA (39), the two “too new to fully assess” answers (20 together), and “Case-by-case assessment” (1). That’s 60 use cases with no real classification.
+
+Same answer, different spelling: “Safety-impacting” and “Safety-Impacting” differ only in capitalization. Converting everything to lowercase first handles that.
+
+The 60 use cases that are blank, "too new to assess," or "case-by-case" have no classification, so I code them NA and exclude them from the main analysis (sensitivity check: code them 0).
+
+```{r outcome}
+d <- d |>
+  mutate(
+    impact_clean = str_to_lower(impact_raw),
+    impact_cat = case_when(
+      impact_clean == "both"             ~ "both",
+      impact_clean == "rights-impacting" ~ "rights",
+      impact_clean == "safety-impacting" ~ "safety",
+      impact_clean == "neither"          ~ "neither",
+      TRUE                               ~ "unassessed"
+    ),
+    impacting = case_when(
+      impact_cat %in% c("both", "rights", "safety") ~ 1L,
+      impact_cat == "neither"                       ~ 0L,
+      TRUE                                          ~ NA_integer_
+    )
+  ) |>
+  select(-impact_clean)
+
+d |> count(impact_cat, impacting)
+stopifnot(sum(d$impacting, na.rm = TRUE) == 351)
+```
+
+## Clustering IDs
+
+```{r cluster-check}
+# Agencies: name and abbreviation should give the same number of groups
+n_distinct(d$agency_name)
+n_distinct(d$agency)
+
+# Bureaus: how many are blank?
+sum(is.na(d$bureau))
+
+# Does any bureau name appear under more than one agency?
+d |>
+  filter(!is.na(bureau)) |>
+  group_by(bureau) |>
+  summarise(n_agencies = n_distinct(agency), .groups = "drop") |>
+  filter(n_agencies > 1)
+```
+
+Some bureau names (ex. OCIO, OGC) are generic office names used by several agencies, so the bureau ID combines agency and bureau to keep bureaus properly nested within agencies. Blank bureaus are labeled "unspecified" within their agency.
+
+```{r cluster-ids}
+d <- d |>
+  mutate(
+    bureau    = na_if(bureau, ""),
+    bureau    = coalesce(bureau, "unspecified"),
+    bureau_id = paste(agency, bureau, sep = ": ")
+  )
+
+# Check: every bureau_id belongs to exactly one agency
+d |>
+  group_by(bureau_id) |>
+  summarise(n_agencies = n_distinct(agency)) |>
+  filter(n_agencies > 1) |>
+  nrow()
+
+n_distinct(d$bureau_id)
+sum(d$bureau == "unspecified")
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
