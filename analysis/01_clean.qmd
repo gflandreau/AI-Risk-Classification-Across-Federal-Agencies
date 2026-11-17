@@ -175,16 +175,193 @@ n_distinct(d$bureau_id)
 sum(d$bureau == "unspecified")
 ```
 
+## Predictors
 
+### Topic Area
 
+```{r topic-values}
+d |> count(topic_raw, sort = T) |> print(n = Inf)
+```
+Topic area is collapsed to the official categories. Write-in variants are merged with their official topic, entries listing several topics take the first one, and technique labels ("Deep Learning", "NLP") internal AI-governance entries, and blanks are grouped as "other".
 
+```{r topic-recode}
+d <- d |>
+  mutate(
+    topic_first = str_trim(str_split_i(topic_raw, ";", 1)),
+    topic = case_when(
+      str_detect(topic_first, "^Mission-Enabling")       ~ "mission_enabling",
+      str_detect(topic_first, "^Law & Justice")          ~ "law_justice",
+      str_detect(topic_first, "^Health")                 ~ 
+"health",
+      str_detect(topic_first, "^Government Services")    ~ "gov_services",
+      str_detect(topic_first, "^Diplomacy")              ~ "diplomacy_trade",
+      str_detect(topic_first, "^Science")                ~ "science_space",
+      str_detect(topic_first, "Transportation|DOT")      ~ "transportation",
+      str_detect(topic_first, "^Energy")                 ~ "energy_environment",
+      str_detect(topic_first, "^Education")              ~ "education_workforce",
+      str_detect(topic_first, "^Emergency")              ~ "emergency_mgmt",
+      TRUE                                               ~ 
+  "other"
+    ),
+    topic = fct_relevel(factor(topic), "mission_enabling")
+  ) |>
+  select(-topic_first)
 
+# check: every raw value went where intended
+d |> count(topic, topic_raw) |> print(n = Inf)
 
+# how many blank topics remain once unassessed outcomes are dropped?
+d |> filter(!is.na(impacting), is.na(topic_raw)) |> nrow()
 
+```
 
+### Stage of Development
 
+```{r stage-value}
 
+d |> count(stage_raw, sort = TRUE) |> print(n = Inf)
 
+```
+Stage of development is grouped into four phases. Write-in values
+("In production", "In mission") are treated as operational, and
+"Research or Administrative Action Complete" as retired. The 4 use
+cases with no stage are left missing.
+
+```{r stage-recode}
+d <- d |>
+  mutate(
+    stage = case_when(
+      stage_raw %in% c("Planned", "Ideation", "Initiated",
+                       "Acquisition and/or Development")       ~
+        "pre_deployment",
+      stage_raw == "Implementation and Assessment"             ~
+        "pilot",
+      stage_raw %in% c("Operation and Maintenance",
+                       "In production", "In mission")          ~
+        "operational",
+      stage_raw %in% c("Retired",
+                       "Research or Administrative Action Complete") ~ "retired",
+      TRUE                                                     ~ NA_character_
+    ),
+    stage = factor(stage, levels = c("operational", "pilot",
+                                     "pre_deployment", "retired"))
+  )
+
+d |> count(stage, stage_raw) |> print(n = Inf)
+d |> filter(is.na(stage)) |> count(agency)
+```
+
+### Commercial AI Product
+
+```{r commercial-values}
+d |> count(commercial_raw, sort = TRUE) |> print(n = Inf)
+
+```
+Commercial AI is coded 1 if the use case matches one of OMB's listed off-the-shelf AI products and 0 for "None of the above." Agencies that answered "N/A" are coded 0, since the question asks whether any listed product applies; true blanks are left missing.
+
+```{r commercial-recode}
+d <- d |>
+  mutate(
+    commercial_ai = case_when(
+      is.na(commercial_raw) ~
+        NA_integer_,
+      str_detect(str_to_lower(commercial_raw), "^none of the") ~
+        0L,
+      commercial_raw == "N/A" ~
+        0L,
+      TRUE ~
+        1L
+    )
+  )
+
+d |> count(commercial_ai)
+
+# how many blanks remain once outcomes are dropped?
+d |> filter(!is.na(impacting), is.na(commercial_ai)) |> nrow()
+```
+
+### Optional Fields: PII, development method, custom code
+
+```{r optional-missing}
+# overall share missing
+d |> 
+  summarise(
+    pii_missing = mean(is.na(pii_raw)),
+    dev_missing = mean(is.na(dev_method_raw)),
+    code_missing = mean(is.na(custom_code_raw))
+  )
+
+# by agency, largest agencies first
+d |> 
+  group_by(agency) |>
+  summarise(
+    n = n(),
+    n_impacting = sum(impacting, na.rm = T),
+    pii_missing = mean(is.na(pii_raw)),
+    dev_missing = mean(is.na(dev_method_raw)),
+    code_missing = mean(is.na(custom_code_raw))
+  ) |>
+  arrange(desc(n)) |>
+  print(n=Inf)
+```
+
+PII, development method, and custom code are optional fields with roughly half their values missing, and DOJ (124 of 351 impacting cases) leaves all three blank. Using them as use-case predictors would drop DOJ entirely, so they are excluded. Instead, I summarize each agency's disclosure as the share of these three fields it answered, a candidate agency-level predictor.
+
+```{r completeness}
+d <- d |>
+  mutate(
+    n_optional_answered = (!is.na(pii_raw)) +
+      (!is.na(dev_method_raw)) + (!is.na(custom_code_raw))
+  ) |>
+  group_by(agency) |>
+  mutate(agency_completeness = mean(n_optional_answered) /3) |>
+  ungroup()
+
+d |>
+  distinct(agency, agency_completeness) |>
+  arrange(agency_completeness) |>
+  print(n=Inf)
+```
+
+## Analytic sample and save
+
+```{r save}
+keep <- c("use_case", "agency", "agency_name", "bureau", 
+          "bureau_id", "impact_cat", "impacting", "topic",
+          "topic_raw", "stage", "commercial_ai", 
+          "agency_completeness", "purpose", "outputs")
+
+ai_all <- d |> select(all_of(keep))
+
+ai_analytic <- ai_all |> 
+  filter(!is.na(impacting), !is.na(stage))
+
+saveRDS(ai_all, here("data", "clean", "ai_inventory_clean.rds"))
+saveRDS(ai_analytic, here("data", "clean", "ai_analytic.rds"))
+```
+
+```{r sample-flow}
+tibble(
+  step = c("All 2024 use cases",
+           "Drop: outcome unassessed or blank",
+           "Drop: stage of development missing",
+           "Analytic sample"),
+  n = c(nrow(ai_all),
+        -sum(is.na(ai_all$impacting)),
+        -sum(!is.na(ai_all$impacting) & is.na(ai_all$stage)),
+        nrow(ai_analytic))
+) |>
+  kable()
+
+ai_analytic |>
+  summarise(
+    agencies = n_distinct(agency),
+    bureaus = n_distinct(bureau_id),
+    n_impacting = sum(impacting),
+    pct_impact = round(100 * mean(impacting), 1)
+  ) |>
+  kable()
+```
 
 
 
