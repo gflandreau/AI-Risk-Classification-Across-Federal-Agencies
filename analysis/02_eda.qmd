@@ -1,0 +1,373 @@
+---
+title: "02 - Exploratory Data Analysis"
+author: "Grace Flandreau"
+format:
+  html:
+    embed-resources: true
+    toc: true
+execute:
+  warning: false
+  message: false
+---
+
+## Setup
+```{r setup}
+library(tidyverse)   
+library(here)        
+library(knitr)      
+library(binom)      
+library(ggrepel)    
+library(lme4)       
+library(performance) 
+
+# Data from 01_clean.qmd
+ai  <- readRDS(here("data", "clean", "ai_analytic.rds"))        
+all <- readRDS(here("data", "clean",
+                    "ai_inventory_clean.rds")) 
+
+# Folder for saved figures
+dir.create(here("outputs", "figs"), recursive = TRUE, showWarnings = FALSE)
+```
+
+
+## Nesting Structure
+
+Goal: show how many units there are at each level and how unbalanced the group sizes are.
+
+```{r level-counts}
+tibble(
+  level = c("Use cases (level 1)", "Bureaus (level 2)",
+            "Agencies (level 3)"),
+  n = c(nrow(ai), n_distinct(ai$bureau_id),
+        n_distinct(ai$agency))
+) |>
+  kable()
+
+```
+
+```{r cluster-sizes}
+cluster_sizes <- bind_rows(
+  ai |>
+    count(agency, name = "size") |>
+    mutate(level = "Use cases per agency"),
+  ai |>
+    count(bureau_id, name = "size") |>
+    mutate(level = "Use cases per bureau")
+)
+
+cluster_sizes |>
+  group_by(level) |>
+  summarise(
+    groups = n(),
+    min = min(size),
+    median = median(size),
+    mean = round(mean(size), 1),
+    max = max(size),
+    singletons = sum(size == 1)
+  ) |>
+  kable()
+```
+
+```{r fig-cluster-sizes}
+#| fig-cap: "Distribution of cluster sizes (log scale)"
+#| fig-width: 8
+#| fig-height: 3.5
+
+p_sizes <- ggplot(cluster_sizes, aes(size)) +
+  geom_histogram(bins = 25) +
+  scale_x_log10() +
+  facet_wrap(~ level, scales = "free_y") +
+  labs(x = "Number of use cases in the group (log scale)",
+       y = "Number of groups")
+p_sizes
+
+ggsave(here("outputs", "figs", "cluster_sizes.png"),
+       p_sizes, width = 8, height = 3.5, dpi = 300)
+```
+Balance: agencies range from 1 to 271 use cases, with a median of about 20 and a mean of about 52. The mean being more than twice the median suggests that there is a large right-skew, suggesting that most agencies are small, and a few large ones pull the mean up. The unequal group sizes streghten the justification for the use of a multilevel model since this model type will help to have the smaller estimates pull towards the mean.
+
+Bureaus: 134 out of 339 bureaus contain a single use case, and the median bureau only has 2. Based on this, the bureaus show that I can't reliably estimate how much they differ. A bureau with one use case gives no information on how use cases within that bureau vary, so the model can’t separate “this bureau is different” from “this one use case is different.” Bureaus might matter a lot, but the data are too thin to say.
+
+Model choice: because the research question concerns agency-level differences and 40% of bureaus contain a single use case, the main model uses two levels (use cases within agencies). A three-level model adding bureau is fit as a sensitivity check.
+
+## Outcome rates by agency
+
+Goal: show how much the share of impacting use cases varies across agencies, and how noisy that share is for small agencies.
+
+```{r agency-rates}
+agency_rates <- ai |>
+  group_by(agency) |>
+  summarise(n = n(), n_impacting = sum(impacting),
+            .groups = "drop") |>
+  mutate(
+    prop = n_impacting / n,
+    binom.confint(n_impacting, n, methods = "wilson") |>
+      select(lower, upper)
+  ) |>
+  arrange(desc(prop), desc(n))
+
+agency_rates |>
+  mutate(across(c(prop, lower, upper),
+                \(x) round(x, 3))) |>
+  kable()
+```
+
+```{r agency-rates-summary}
+overall <- mean(ai$impacting)
+
+tibble(
+  overall_rate = round(overall, 3),
+  agencies_with_zero = sum(agency_rates$n_impacting == 0),
+  use_cases_in_zero = 
+    sum(agency_rates$n[agency_rates$n_impacting == 0]),
+  agencies_all_impacting = sum(agency_rates$n_impacting == agency_rates$n)
+) |>
+  kable()
+```
+
+```{r fig-agency-rates}
+#| fig-cap: "Raw impact rates by agency with 95% Wilson intervals. Point size shows number of use cases; dashed line is the overall rate."
+#| fig-width: 8
+#| fig-height: 8
+
+p_agency <- ggplot(agency_rates,
+                   aes(x = prop, 
+                       y = fct_reorder(agency, prop))) +
+  geom_vline(xintercept = overall, linetype = "dashed",
+             color = "grey50") +
+  geom_linerange(aes(xmin = lower, xmax = upper),
+                 color = "grey60") +
+  geom_point(aes(size=n)) +
+  scale_x_continuous(labels = scales::percent,
+                     limits = c(0,1)) +
+  scale_size_area(max_size = 5) +
+  labs(x = "Share of use cases classified as rights or safety impacting",
+       y = NULL, size = "Use cases") +
+  theme_minimal()
+p_agency
+
+ggsave(here("outputs", "figs", "agency_rates_raw.png"), p_agency, width = 8, height = 8, dpi = 300)
+```
+
+Self-classified impact rates vary enormously across agencies. Overall, 17.0% of use cases are classified as rights- and/or safety-impacting, but VA (63%, 145 of 229) and DOJ (57%, 124 of 219) sit far above that rate with narrow intervals; together they account for 269 of the 351 impacting cases (77%). At the other extreme, 24 of 40 agencies classified none of their use cases as impacting, covering 646 use cases. These include large agencies such as the Department of the Interior (0 of 180), and HHS, the largest reporter, classified only 4 of 271 (1.5%).
+
+Precision differs just as sharply. Fifteen agencies report fewer than 10 use cases, and their Wilson intervals are very wide: OPM’s 100% rate rests on just 2 use cases, with an interval from roughly 34% to 100%, and several 2-case agencies at 0% have intervals reaching above 60%. Treating each agency’s raw rate as its true rate (no pooling) would overstate these extremes, while ignoring agency entirely (complete pooling) would hide the large, well-estimated differences between agencies like VA and DOI. A multilevel model with an agency random intercept handles both: it estimates how much agencies truly vary, and it pulls small agencies’ estimates toward the overall rate in proportion to how little data they have (partial pooling).
+
+## Outcome by Use-Case Predictors
+
+Goal: see which predictors relate to the outcome, and find problem cells before modeling
+
+```{r predictor-rates}
+# helper: impacting rate for each level of one variable
+rate_by <- function(data, var, var_label) {
+  data |>
+    filter(!is.na({{var}})) |>
+    group_by(level = as.character({{var}})) |>
+    summarise(n = n(), n_impacting = sum(impacting),
+              .groups = "drop") |>
+    mutate(prop = n_impacting / n, variable = var_label) |>
+    relocate(variable)
+}
+
+pred_rates <- bind_rows(
+  rate_by(ai, topic, "Topic area"),
+  rate_by(ai, stage, "Stage of development"),
+  rate_by(ai |> mutate(commercial_ai = 
+                         if_else(commercial_ai ==
+                                   1, "yes", "no")),
+          commercial_ai, "Commercial AI product")
+)
+
+pred_rates |>
+  mutate(prop = round(prop, 3)) |>
+  kable()
+```
+
+```{r zero-event-levels}
+# levels with no impacting cases cause separation in a logistic model
+pred_rates |> filter(n_impacting == 0) |>
+  kable()
+```
+
+```{r fig-predictor-rates}
+#| fig-cap: "Share of use cases classified as impacting, by predictor level. Dashed line is the overall rate."
+#| fig-width: 8
+#| fig-height: 7
+p_pred <- pred_rates |>
+  mutate(variable = fct_inorder(variable)) |>
+  ggplot(aes(x = prop, y = fct_reorder(level, prop))) +
+  geom_col() +
+  geom_vline(xintercept = mean(ai$impacting),
+             linetype = "dashed", colour = "grey50") +
+  geom_text(aes(label = paste0("n = ", n)), 
+            hjust = -0.15, size = 3) +
+  facet_grid(variable ~ ., scales = "free_y", 
+             space = "free_y") +
+  scale_x_continuous(labels = scales::percent, 
+                     limits = c(0, 0.75)) +
+  labs(x = "Share classified as impacting", 
+       y = NULL) +
+  theme_minimal()
+p_pred
+
+ggsave(here("outputs", "figs", "predictor_rates.png"), p_pred, width = 8, height = 7, dpi = 300)
+```
+Two topic areas dominate: health (61%, n = 241) and law & justice (60%, n = 235) are classified as impacting at roughly 3.5 times the overall rate of 17%, and about four times the next-highest topic, government services (15%). Most other topics fall below 5%, including mission-enabling, the largest category (857 use cases, 3%). Three topics, science & space, energy & environment, and emergency management, have no impacting cases.
+
+Operational use cases, those already in regular use, have the highest impacting rate (28%, n = 891), roughly double retired use cases (13%, n = 109) and three to five times those still being built (pre-deployment, 9%, n = 782) or piloted (6%, n = 287). One likely reason is that the minimum risk-management practices required for impacting use cases under OMB M-24-10 apply to AI in use, so agencies have the most reason to classify a system carefully once it is deployed; earlier-stage projects may not yet have a defined decision role, and some agencies may defer the classification. Because these are raw rates, part of the gap may also reflect which agencies have more operational AI, which the multilevel model will separate out.
+
+Use cases matching OMB’s list of general commercial AI products (e.g., AI search, writing assistants, meeting transcription) are classified as impacting less than half as often as other use cases (9% vs. 19%; n = 438 vs. 1,619). This is consistent with these tools mostly supporting routine internal work rather than decisions about individuals.
+
+Three topic areas, science & space (n = 83), energy & environment (n = 36), and emergency management (n = 18), contain no impacting use cases. In a logistic model, a category with no events produces quasi-complete separation: the estimated log-odds for that category diverge toward negative infinity, yielding unstable coefficients, very large standard errors, or convergence warnings. Before modeling, I will either combine these categories with “other” (a low-rate category with similar content) or, as a check, fit a Bayesian model with weakly informative priors (brms) that keeps the estimates finite.
+
+## Is topic confounded with agency?
+
+Goal: check whether high-risk topics are concentrated in a few agencies, and whether agencies classify the same topic differently. 
+
+```{r topic-share}
+topic_share <- ai |>
+  filter(topic %in% c("health", "law_justice")) |>
+  count(topic, agency) |>
+  group_by(topic) |>
+  mutate(share = n / sum(n)) |>
+  ungroup() |>
+  arrange(topic, desc(share))
+
+topic_share |>
+  mutate(share = round(share, 3)) |>
+  kable()
+```
+
+
+```{r within-topic-rates}
+within_topic <- ai |>
+  group_by(topic, agency) |>
+  summarise(n = n(), n_impacting = sum(impacting), .groups = "drop") |>
+  mutate(prop = n_impacting / n) |>
+  filter(n >= 10)
+
+within_topic |>
+  filter(topic %in% c("health", "law_justice", "gov_services", "transportation")) |>
+  arrange(topic, desc(prop)) |>
+  mutate(prop = round(prop, 3)) |>
+  kable()
+```
+
+```{r fig-within-topic}
+#| fig-cap: "Agency impacting rates within topic area (agency–topic combinations with at least 10 use cases). Point size shows number of use cases."
+#| fig-width: 8
+#| fig-height: 5
+label_df <- within_topic |>
+  filter(topic %in% c("health", "law_justice", "gov_services", "transportation"))
+
+p_within <- ggplot(within_topic,
+                   aes(x = prop, 
+                       y = fct_reorder(topic, prop, .fun = max))) +
+  geom_point(aes(size = n), alpha = 0.6) +
+  geom_text_repel(data = label_df, aes(label = agency),
+                  size = 3, direction = "y", 
+                  nudge_y = 0.3,
+                  min.segment.length = 0, seed = 1) +
+  scale_x_continuous(labels = scales::percent, 
+                     limits = c(0, 1)) +
+  scale_size_area(max_size = 5) +
+  labs(x = "Agency impacting rate within topic", 
+       y = NULL, size = "Use cases") +
+  theme_minimal()
+p_within
+
+ggsave(here("outputs", "figs", "within_topic_rates.png"), p_within,
+       width = 8, height = 5, dpi = 300)
+```
+
+High-impact topics are concentrated in a few agencies: most health use cases come from VA and most law & justice use cases from DOJ. Because topic and agency overlap this much, adding topic to the model should explain part of the agency-level variance; some of what looks like “VA and DOJ classify more use cases as impacting” is really “VA and DOJ do more health and law-enforcement AI.”
+
+However, agencies also differ sharply within the same topic. In health, VA classifies 79% of its use cases as impacting and USAID 67%, while HHS classifies none of its 51. In law & justice, DOJ is at 71% and DHS at 37%; in government services, rates range from about 4% (HHS) to 59% (VA). Since topic cannot explain differences between agencies working in the same topic, a meaningful share of agency variance is expected to remain after controlling for topic, consistent with agencies applying the risk classification differently rather than only using different kinds of AI. 
+
+One caveat for limitations section: “health” is a broad category. VA’s health AI (e.g., tools that inform clinical decisions about patients) may genuinely differ from HHS’s (e.g., research or administrative tools), so not every within-topic gap is purely a classification difference. That’s worth one sentence in the discussion.
+
+## Disclosure completeness by agency
+
+Goal: show how unevenly agencies filled in the optional fields, which justifies leaving them out as predictors and motivates using completeness as an agency-level variable.
+
+```{r fig-completeness}
+#| fig-cap: "Share of optional disclosure fields answered, by agency"
+#| fig-width: 7
+#| fig-height: 8
+completeness <- all |>
+  distinct(agency, agency_completeness)
+
+p_complete <- ggplot(completeness,
+                     aes(x = agency_completeness,
+                         y = fct_reorder(agency, agency_completeness))) +
+  geom_col() +
+  scale_x_continuous(labels = scales::percent) +
+  labs(x = "Share of optional fields answered", 
+       y = NULL) +
+  theme_minimal()
+p_complete
+
+ggsave(here("outputs", "figs", "completeness_by_agency.png"), p_complete,
+       width = 7, height = 8, dpi = 300)
+```
+
+```{r fig-completeness-vs-rate}
+#| fig-cap: "Agency disclosure completeness vs. raw impacting rate"
+#| fig-width: 7
+#| fig-height: 5
+agency_compare <- ai |>
+  group_by(agency) |>
+  summarise(n = n(), rate = mean(impacting), 
+            .groups = "drop") |>
+  left_join(completeness, by = "agency")
+
+ggplot(agency_compare, aes(x = agency_completeness, 
+                           y = rate)) +
+  geom_point(aes(size = n), alpha = 0.6) +
+  geom_text_repel(aes(label = agency), size = 3) +
+  scale_x_continuous(labels = scales::percent) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "Share of optional fields answered",
+       y = "Impacting rate", size = "Use cases") +
+  theme_minimal()
+
+cor(agency_compare$agency_completeness, agency_compare$rate)
+```
+
+Agencies differ sharply in how completely they report optional disclosure fields: nine agencies, including DOJ and Education, answered none of the PII, development-method, or custom-code questions, while seven answered all of them. Completeness is unrelated to agencies’ impacting rates (r = −0.02). The two agencies with the highest rates sit at opposite extremes, DOJ at 0% completeness and VA at about 70%, and many agencies with near-zero impacting rates span the full range of completeness. Disclosure completeness is therefore unlikely to explain much of the agency-level variance in the classification outcome; I will test it as an agency-level predictor in the model, expecting little change in the agency variance.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
