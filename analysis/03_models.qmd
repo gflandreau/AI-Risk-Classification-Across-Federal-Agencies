@@ -1,0 +1,40 @@
+---
+title: "03 - Models"
+author: "Grace Flandreau"
+format:
+  html:
+    embed-resources: true
+    toc: true
+execute:
+  warning: false
+  message: false
+---
+
+## Setup
+
+```{r setup}
+library(tidyverse)   
+library(here)        
+library(knitr)      
+library(modelsummary)    
+library(lme4)       
+library(performance) 
+
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

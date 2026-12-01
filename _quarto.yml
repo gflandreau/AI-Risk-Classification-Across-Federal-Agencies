@@ -3,3 +3,4 @@ project:
   render:
     - analysis/01_clean.qmd
     - analysis/02_eda.qmd
+    - analysis/03_models.qmd

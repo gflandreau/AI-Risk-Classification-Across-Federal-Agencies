@@ -2210,6 +2210,19 @@ vertical-align: -.125em;
   <ul>
   <li><a href="#setup" id="toc-setup" class="nav-link active" data-scroll-target="#setup">Setup</a></li>
   <li><a href="#read-raw-data" id="toc-read-raw-data" class="nav-link" data-scroll-target="#read-raw-data">Read Raw Data</a></li>
+  <li><a href="#column-map" id="toc-column-map" class="nav-link" data-scroll-target="#column-map">Column Map</a></li>
+  <li><a href="#data-dictionary" id="toc-data-dictionary" class="nav-link" data-scroll-target="#data-dictionary">Data Dictionary</a></li>
+  <li><a href="#select-and-rename" id="toc-select-and-rename" class="nav-link" data-scroll-target="#select-and-rename">Select and Rename</a></li>
+  <li><a href="#outcome" id="toc-outcome" class="nav-link" data-scroll-target="#outcome">Outcome</a></li>
+  <li><a href="#clustering-ids" id="toc-clustering-ids" class="nav-link" data-scroll-target="#clustering-ids">Clustering IDs</a></li>
+  <li><a href="#predictors" id="toc-predictors" class="nav-link" data-scroll-target="#predictors">Predictors</a>
+  <ul class="collapse">
+  <li><a href="#topic-area" id="toc-topic-area" class="nav-link" data-scroll-target="#topic-area">Topic Area</a></li>
+  <li><a href="#stage-of-development" id="toc-stage-of-development" class="nav-link" data-scroll-target="#stage-of-development">Stage of Development</a></li>
+  <li><a href="#commercial-ai-product" id="toc-commercial-ai-product" class="nav-link" data-scroll-target="#commercial-ai-product">Commercial AI Product</a></li>
+  <li><a href="#optional-fields-pii-development-method-custom-code" id="toc-optional-fields-pii-development-method-custom-code" class="nav-link" data-scroll-target="#optional-fields-pii-development-method-custom-code">Optional Fields: PII, development method, custom code</a></li>
+  </ul></li>
+  <li><a href="#analytic-sample-and-save" id="toc-analytic-sample-and-save" class="nav-link" data-scroll-target="#analytic-sample-and-save">Analytic sample and save</a></li>
   </ul>
 </nav>
 </div>
@@ -2264,6 +2277,797 @@ vertical-align: -.125em;
 <pre><code>[1] 2133   62</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">nrow</span>(raw) <span class="sc">==</span> <span class="dv">2133</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="column-map" class="level2">
+<h2 class="anchored" data-anchor-id="column-map">Column Map</h2>
+<p>The raw column names are full survey questions. This table lists each column’s position so the variables I use can be selected reliably.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(<span class="at">pos =</span> <span class="fu">seq_along</span>(raw), <span class="at">question =</span> <span class="fu">str_trunc</span>(<span class="fu">names</span>(raw), <span class="dv">90</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">print</span>(<span class="at">n =</span> <span class="cn">Inf</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 62 × 2
+     pos question                                                               
+   &lt;int&gt; &lt;chr&gt;                                                                  
+ 1     1 Use Case Name                                                          
+ 2     2 Agency                                                                 
+ 3     3 Agency Abbreviation                                                    
+ 4     4 Bureau                                                                 
+ 5     5 Use Case Topic Area                                                    
+ 6     6 Other (Use Case Topic Area)                                            
+ 7     7 Is the AI use case found in the below list of general commercial AI pr…
+ 8     8 What is the intended purpose and expected benefits of the AI?          
+ 9     9 Describe the AI system’s outputs.                                      
+10    10 Stage of Development                                                   
+11    11 Is the AI use case rights-impacting, safety-impacting, both, or neithe…
+12    12 Date Initiated                                                         
+13    13 Date when Acquisition and/or Development began                         
+14    14 Date Implemented                                                       
+15    15 Date Retired                                                           
+16    16 Was the AI system involved in this use case developed (or is it to be …
+17    17 Provide the Procurement Instrument Identifier(s) (PIID) of the contrac…
+18    18 Is this AI use case supporting a High-Impact Service Provider (HISP) p…
+19    19 Which HISP is the AI use case supporting?                              
+20    20 Which public-facing service is the AI use case supporting?             
+21    21 Does this AI use case disseminate information to the public?           
+22    22 How is the agency ensuring compliance with Information Quality Act gui…
+23    23 Does this AI use case involve personally identifiable information (PII…
+24    24 Has the Senior Agency Official for Privacy (SAOP) assessed the privacy…
+25    25 Do you have access to an enterprise data catalog or agency-wide data r…
+26    26 If Other, please explain.                                              
+27    27 Describe any agency-owned data used to train, fine-tune, and/or evalua…
+28    28 Is there available documentation for the model training and evaluation…
+29    29 Which, if any, demographic variables does the AI use case explicitly u…
+30    30 If Other, please explain.                                              
+31    31 Does this project include custom-developed code?                       
+32    32 Does the agency have access to the code associated with the AI use cas…
+33    33 If the code is open-source, provide the link for the publicly availabl…
+34    34 Does this AI use case have an associated Authority to Operate (ATO) fo…
+35    35 System Name                                                            
+36    36 How long have you waited for the necessary developer tools to implemen…
+37    37 For this AI use case, is the required IT infrastructure provisioned vi…
+38    38 If Other, please explain.                                              
+39    39 Do you have a process in place to request access to computing resource…
+40    40 If Other, please explain.                                              
+41    41 Has communication regarding the provisioning of your requested resourc…
+42    42 If Other, please explain.                                              
+43    43 How are existing data science tools, libraries, data products, and int…
+44    44 Has information regarding the AI use case, including performance metri…
+45    45 Has your agency requested an extension to implement the minimum risk m…
+46    46 Has an AI impact assessment been conducted for this AI use case?       
+47    47 Has the AI use case been tested in operational or real-world environme…
+48    48 What are the key risks from using the AI for this particular use case …
+49    49 Has an independent evaluation of the AI use case been conducted?       
+50    50 Is there a process to monitor performance of the AI system’s functiona…
+51    51 For this particular use case, can the AI carry out a decision or actio…
+52    52 If Other, please explain.                                              
+53    53 How is the agency providing reasonable and timely notice regarding the…
+54    54 If Other, please explain.                                              
+55    55 Is the AI used to significantly influence or inform decisions or actio…
+56    56 What steps has the agency taken to detect and mitigate significant dis…
+57    57 What steps has the agency taken to consult and incorporate feedback fr…
+58    58 If Other, please explain.                                              
+59    59 Is there an established fallback and escalation process for this AI us…
+60    60 If No, please explain.                                                 
+61    61 Where practicable and consistent with applicable law and governmentwid…
+62    62 If Other, please explain.                                              </code></pre>
+</div>
+</div>
+</section>
+<section id="data-dictionary" class="level2">
+<h2 class="anchored" data-anchor-id="data-dictionary">Data Dictionary</h2>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>dict <span class="ot">&lt;-</span> <span class="fu">read_yaml</span>(<span class="fu">here</span>(<span class="st">&quot;data&quot;</span>, <span class="st">&quot;raw&quot;</span>, <span class="st">&quot;data_dictionary.yaml&quot;</span>))</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>fields <span class="ot">&lt;-</span> dict<span class="sc">$</span>fields</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">i        =</span> <span class="fu">seq_along</span>(fields),</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">name     =</span> <span class="fu">map_chr</span>(fields, <span class="st">&quot;name&quot;</span>),</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">required =</span> <span class="fu">map_lgl</span>(fields, \(f) <span class="fu">isTRUE</span>(f<span class="sc">$</span>constraints<span class="sc">$</span>required))</span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>) <span class="sc">|&gt;</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">print</span>(<span class="at">n =</span> <span class="cn">Inf</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 62 × 3
+       i name                    required
+   &lt;int&gt; &lt;chr&gt;                   &lt;lgl&gt;   
+ 1     1 2_use_case_name         TRUE    
+ 2     2 3_agency                TRUE    
+ 3     3 3_abr                   TRUE    
+ 4     4 4_bureau                TRUE    
+ 5     5 8_topic_area            TRUE    
+ 6     6 8_question_type         FALSE   
+ 7     7 10_commercial_ai        TRUE    
+ 8     8 11_purpose_benefits     TRUE    
+ 9     9 12_outputs              TRUE    
+10    10 16_dev_stage            TRUE    
+11    11 17_impact_type          TRUE    
+12    12 18_date_initiated       FALSE   
+13    13 19_date_acq_dev_began   FALSE   
+14    14 20_date_implemented     FALSE   
+15    15 21_date_retired         FALSE   
+16    16 22_dev_method           FALSE   
+17    17 23_contract_piids       FALSE   
+18    18 24_hisp_support         FALSE   
+19    19 25_hisp_name            FALSE   
+20    20 26_public_service       FALSE   
+21    21 27_public_info          FALSE   
+22    22 28_iqa_compliance       FALSE   
+23    23 29_contains_pii         FALSE   
+24    24 30_saop_review          FALSE   
+25    25 31_data_catalog         FALSE   
+26    26 31_question_type        FALSE   
+27    27 33_agency_data          FALSE   
+28    28 34_data_docs            FALSE   
+29    29 35_demo_features        FALSE   
+30    30 35_question_type        FALSE   
+31    31 37_custom_code          FALSE   
+32    32 38_code_access          FALSE   
+33    33 39_code_link            FALSE   
+34    34 40_has_ato              FALSE   
+35    35 41_system_name          FALSE   
+36    36 42_dev_tools_wait       FALSE   
+37    37 43_infra_provisioned    FALSE   
+38    38 43_question_type        FALSE   
+39    39 45_compute_request      FALSE   
+40    40 45_question_type        FALSE   
+41    41 47_timely_resources     FALSE   
+42    42 47_question_type        FALSE   
+43    43 49_existing_reuse       FALSE   
+44    44 50_internal_review      FALSE   
+45    45 51_extension_request    FALSE   
+46    46 52_impact_assessment    FALSE   
+47    47 53_real_world_testing   FALSE   
+48    48 54_key_risks            FALSE   
+49    49 55_independent_eval     FALSE   
+50    50 56_monitor_postdeploy   FALSE   
+51    51 57_autonomous_impact    FALSE   
+52    52 57_question_type        FALSE   
+53    53 59_ai_notice            FALSE   
+54    54 59_question_type        FALSE   
+55    55 61_adverse_impact       FALSE   
+56    56 62_disparity_mitigation FALSE   
+57    57 63_stakeholder_consult  FALSE   
+58    58 63_question_type        FALSE   
+59    59 65_appeal_process       FALSE   
+60    60 66_no_appeal_reason     FALSE   
+61    61 67_opt_out              FALSE   
+62    62 67_question_type        FALSE   </code></pre>
+</div>
+</div>
+<p>Agencies self-classify each use case. Under OMB M-24-10, use cases in Appendix I categories are presumed rights- or safety-impacting, and an agency may only classify one as “Neither” through a formal determination by its Chief AI Officer. The outcome therefore reflects agency judgment within a presumption framework, which is why agency-level variation is substantively meaningful.</p>
+</section>
+<section id="select-and-rename" class="level2">
+<h2 class="anchored" data-anchor-id="select-and-rename">Select and Rename</h2>
+<p>I kept the columns needed for the outcome, the clustering levels, and candidate predictors, and gave them short snake_case names. The checks confirm each position points to the intended question.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>q <span class="ot">&lt;-</span> <span class="fu">names</span>(raw)</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">str_detect</span>(q[<span class="dv">2</span>],  <span class="st">&quot;^Agency$&quot;</span>),</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">str_detect</span>(q[<span class="dv">4</span>],  <span class="st">&quot;Bureau&quot;</span>),</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">str_detect</span>(q[<span class="dv">5</span>],  <span class="st">&quot;Topic Area&quot;</span>),</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">str_detect</span>(q[<span class="dv">10</span>], <span class="st">&quot;Stage of Development&quot;</span>),</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">str_detect</span>(q[<span class="dv">11</span>], <span class="st">&quot;rights-impacting&quot;</span>),</span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">str_detect</span>(q[<span class="dv">23</span>], <span class="st">&quot;personally identifiable&quot;</span>),</span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">str_detect</span>(q[<span class="dv">31</span>], <span class="st">&quot;custom-developed code&quot;</span>)</span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a>d <span class="ot">&lt;-</span> raw <span class="sc">|&gt;</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(</span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a>    <span class="at">use_case        =</span> <span class="dv">1</span>,</span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a>    <span class="at">agency_name     =</span> <span class="dv">2</span>,</span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a>    <span class="at">agency          =</span> <span class="dv">3</span>,</span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a>    <span class="at">bureau          =</span> <span class="dv">4</span>,</span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a>    <span class="at">topic_raw       =</span> <span class="dv">5</span>,</span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a>    <span class="at">commercial_raw  =</span> <span class="dv">7</span>,</span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a>    <span class="at">purpose         =</span> <span class="dv">8</span>,</span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a>    <span class="at">outputs         =</span> <span class="dv">9</span>,</span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a>    <span class="at">stage_raw       =</span> <span class="dv">10</span>,</span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>    <span class="at">impact_raw      =</span> <span class="dv">11</span>,</span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a>    <span class="at">date_init_raw   =</span> <span class="dv">12</span>,</span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a>    <span class="at">dev_method_raw  =</span> <span class="dv">16</span>,</span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a>    <span class="at">pii_raw         =</span> <span class="dv">23</span>,</span>
+<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a>    <span class="at">custom_code_raw =</span> <span class="dv">31</span></span>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">everything</span>(), str_squish))</span>
+<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a><span class="fu">glimpse</span>(d)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Rows: 2,133
+Columns: 14
+$ use_case        &lt;chr&gt; &quot;Non-Intrusive Inspection (NII) 3D Imaging Tool&quot;, &quot;Bab…
+$ agency_name     &lt;chr&gt; &quot;Department of Homeland Security&quot;, &quot;Department of Home…
+$ agency          &lt;chr&gt; &quot;DHS&quot;, &quot;DHS&quot;, &quot;DHS&quot;, &quot;DHS&quot;, &quot;DHS&quot;, &quot;DHS&quot;, &quot;DHS&quot;, &quot;DHS&quot;…
+$ bureau          &lt;chr&gt; &quot;CBP&quot;, &quot;CBP&quot;, &quot;CBP&quot;, &quot;CBP&quot;, &quot;CBP&quot;, &quot;CBP&quot;, &quot;CBP&quot;, &quot;CBP&quot;…
+$ topic_raw       &lt;chr&gt; &quot;Law &amp; Justice&quot;, &quot;Law &amp; Justice&quot;, &quot;Law &amp; Justice&quot;, &quot;La…
+$ commercial_raw  &lt;chr&gt; &quot;None of the above.&quot;, &quot;None of the above.&quot;, &quot;None of t…
+$ purpose         &lt;chr&gt; &quot;Utilizes AI/ML to generate high resolution, rapid ima…
+$ outputs         &lt;chr&gt; &quot;Detection alerts for Items of Interest.&quot;, &quot;Babel util…
+$ stage_raw       &lt;chr&gt; &quot;Implementation and Assessment&quot;, &quot;Implementation and A…
+$ impact_raw      &lt;chr&gt; &quot;Neither&quot;, &quot;Rights-Impacting&quot;, &quot;Rights-Impacting&quot;, &quot;Ne…
+$ date_init_raw   &lt;chr&gt; &quot;7/1/2023&quot;, &quot;8/29/2023&quot;, &quot;8/29/2023&quot;, &quot;9/15/2023&quot;, NA,…
+$ dev_method_raw  &lt;chr&gt; &quot;Developed with contracting resources.&quot;, &quot;Developed wi…
+$ pii_raw         &lt;chr&gt; &quot;No&quot;, &quot;Yes&quot;, &quot;Yes&quot;, NA, NA, NA, NA, NA, NA, NA, NA, NA…
+$ custom_code_raw &lt;chr&gt; &quot;No&quot;, &quot;Yes&quot;, &quot;Yes&quot;, NA, NA, NA, NA, NA, NA, NA, NA, NA…</code></pre>
+</div>
+</div>
+</section>
+<section id="outcome" class="level2">
+<h2 class="anchored" data-anchor-id="outcome">Outcome</h2>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">count</span>(impact_raw, <span class="at">sort =</span> T)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 9 × 2
+  impact_raw                                                                   n
+  &lt;chr&gt;                                                                    &lt;int&gt;
+1 Neither                                                                   1722
+2 Both                                                                       195
+3 Rights-Impacting                                                           131
+4 &lt;NA&gt;                                                                        39
+5 Safety-impacting                                                            20
+6 No, use case is too new to fully assess impacts; will be reassessed bef…    12
+7 No, use case is too new to fully assess impacts; will be reassessed bef…     8
+8 Safety-Impacting                                                             5
+9 Case-by-case assessment                                                      1</code></pre>
+</div>
+</div>
+<p>Impacting: Both (195), Rights-Impacting (131), Safety-impacting (20), Safety-Impacting (5). That totals 351, which matches the README.</p>
+<p>Not impacting: Neither (1,722).</p>
+<p>Doesn’t fit either group: NA (39), the two “too new to fully assess” answers (20 together), and “Case-by-case assessment” (1). That’s 60 use cases with no real classification.</p>
+<p>Same answer, different spelling: “Safety-impacting” and “Safety-Impacting” differ only in capitalization. Converting everything to lowercase first handles that.</p>
+<p>The 60 use cases that are blank, “too new to assess,” or “case-by-case” have no classification, so I code them NA and exclude them from the main analysis (sensitivity check: code them 0).</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>d <span class="ot">&lt;-</span> d <span class="sc">|&gt;</span></span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">impact_clean =</span> <span class="fu">str_to_lower</span>(impact_raw),</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">impact_cat =</span> <span class="fu">case_when</span>(</span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>      impact_clean <span class="sc">==</span> <span class="st">&quot;both&quot;</span>             <span class="sc">~</span> <span class="st">&quot;both&quot;</span>,</span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>      impact_clean <span class="sc">==</span> <span class="st">&quot;rights-impacting&quot;</span> <span class="sc">~</span> <span class="st">&quot;rights&quot;</span>,</span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>      impact_clean <span class="sc">==</span> <span class="st">&quot;safety-impacting&quot;</span> <span class="sc">~</span> <span class="st">&quot;safety&quot;</span>,</span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>      impact_clean <span class="sc">==</span> <span class="st">&quot;neither&quot;</span>          <span class="sc">~</span> <span class="st">&quot;neither&quot;</span>,</span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>      <span class="cn">TRUE</span>                               <span class="sc">~</span> <span class="st">&quot;unassessed&quot;</span></span>
+<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">impacting =</span> <span class="fu">case_when</span>(</span>
+<span id="cb13-12"><a href="#cb13-12" aria-hidden="true" tabindex="-1"></a>      impact_cat <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;both&quot;</span>, <span class="st">&quot;rights&quot;</span>, <span class="st">&quot;safety&quot;</span>) <span class="sc">~</span> <span class="dv">1</span>L,</span>
+<span id="cb13-13"><a href="#cb13-13" aria-hidden="true" tabindex="-1"></a>      impact_cat <span class="sc">==</span> <span class="st">&quot;neither&quot;</span>                       <span class="sc">~</span> <span class="dv">0</span>L,</span>
+<span id="cb13-14"><a href="#cb13-14" aria-hidden="true" tabindex="-1"></a>      <span class="cn">TRUE</span>                                          <span class="sc">~</span> <span class="cn">NA_integer_</span></span>
+<span id="cb13-15"><a href="#cb13-15" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb13-16"><a href="#cb13-16" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb13-17"><a href="#cb13-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>impact_clean)</span>
+<span id="cb13-18"><a href="#cb13-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-19"><a href="#cb13-19" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">count</span>(impact_cat, impacting)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 5 × 3
+  impact_cat impacting     n
+  &lt;chr&gt;          &lt;int&gt; &lt;int&gt;
+1 both               1   195
+2 neither            0  1722
+3 rights             1   131
+4 safety             1    25
+5 unassessed        NA    60</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">stopifnot</span>(<span class="fu">sum</span>(d<span class="sc">$</span>impacting, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">==</span> <span class="dv">351</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="clustering-ids" class="level2">
+<h2 class="anchored" data-anchor-id="clustering-ids">Clustering IDs</h2>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Agencies: name and abbreviation should give the same number of groups</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="fu">n_distinct</span>(d<span class="sc">$</span>agency_name)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 41</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a><span class="fu">n_distinct</span>(d<span class="sc">$</span>agency)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 41</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Bureaus: how many are blank?</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a><span class="fu">sum</span>(<span class="fu">is.na</span>(d<span class="sc">$</span>bureau))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 21</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Does any bureau name appear under more than one agency?</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span></span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(bureau)) <span class="sc">|&gt;</span></span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(bureau) <span class="sc">|&gt;</span></span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">n_agencies =</span> <span class="fu">n_distinct</span>(agency), <span class="at">.groups =</span> <span class="st">&quot;drop&quot;</span>) <span class="sc">|&gt;</span></span>
+<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(n_agencies <span class="sc">&gt;</span> <span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 4 × 2
+  bureau                                 n_agencies
+  &lt;chr&gt;                                       &lt;int&gt;
+1 OCIO                                            8
+2 OGC                                             4
+3 OIG                                             2
+4 Office of Information Technology (OIT)          2</code></pre>
+</div>
+</div>
+<p>Some bureau names (ex. OCIO, OGC) are generic office names used by several agencies, so the bureau ID combines agency and bureau to keep bureaus properly nested within agencies. Blank bureaus are labeled “unspecified” within their agency.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>d <span class="ot">&lt;-</span> d <span class="sc">|&gt;</span></span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">bureau    =</span> <span class="fu">na_if</span>(bureau, <span class="st">&quot;&quot;</span>),</span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">bureau    =</span> <span class="fu">coalesce</span>(bureau, <span class="st">&quot;unspecified&quot;</span>),</span>
+<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">bureau_id =</span> <span class="fu">paste</span>(agency, bureau, <span class="at">sep =</span> <span class="st">&quot;: &quot;</span>)</span>
+<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb24-7"><a href="#cb24-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb24-8"><a href="#cb24-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Check: every bureau_id belongs to exactly one agency</span></span>
+<span id="cb24-9"><a href="#cb24-9" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span></span>
+<span id="cb24-10"><a href="#cb24-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(bureau_id) <span class="sc">|&gt;</span></span>
+<span id="cb24-11"><a href="#cb24-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">n_agencies =</span> <span class="fu">n_distinct</span>(agency)) <span class="sc">|&gt;</span></span>
+<span id="cb24-12"><a href="#cb24-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(n_agencies <span class="sc">&gt;</span> <span class="dv">1</span>) <span class="sc">|&gt;</span></span>
+<span id="cb24-13"><a href="#cb24-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">nrow</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="fu">n_distinct</span>(d<span class="sc">$</span>bureau_id)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 340</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb28"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sum</span>(d<span class="sc">$</span>bureau <span class="sc">==</span> <span class="st">&quot;unspecified&quot;</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 21</code></pre>
+</div>
+</div>
+</section>
+<section id="predictors" class="level2">
+<h2 class="anchored" data-anchor-id="predictors">Predictors</h2>
+<section id="topic-area" class="level3">
+<h3 class="anchored" data-anchor-id="topic-area">Topic Area</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">count</span>(topic_raw, <span class="at">sort =</span> T) <span class="sc">|&gt;</span> <span class="fu">print</span>(<span class="at">n =</span> <span class="cn">Inf</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 26 × 2
+   topic_raw                                                         n
+   &lt;chr&gt;                                                         &lt;int&gt;
+ 1 Mission-Enabling                                                502
+ 2 Mission-Enabling (internal agency support)                      367
+ 3 Law &amp; Justice                                                   247
+ 4 Health &amp; Medical                                                241
+ 5 Other                                                           203
+ 6 Government Services (includes Benefits and Service Delivery)    162
+ 7 Diplomacy &amp; Trade                                                92
+ 8 Science &amp; Space                                                  83
+ 9 AI used in Transportation Operations                             42
+10 &lt;NA&gt;                                                             41
+11 Education &amp; Workforce                                            38
+12 Energy &amp; the Environment                                         38
+13 Emergency Management                                             18
+14 Transportation                                                   15
+15 Administration of AI Governance, Processes, and Procedures       10
+16 Department-Level AI Capabilities and Capacity                     7
+17 Deep Learning                                                     6
+18 Internal DOT Research Project                                     6
+19 Natural Language Processing                                       3
+20 Other; Mission-Enabling (internal agency support)                 3
+21 Statistical Methods                                               3
+22 NLP                                                               2
+23 AIML Platform/Environment                                         1
+24 Classification                                                    1
+25 DOT Sponsored External Research                                   1
+26 Diplomacy &amp; Trade; Mission-Enabling (internal agency support)     1</code></pre>
+</div>
+</div>
+<p>Topic area is collapsed to the official categories. Write-in variants are merged with their official topic, entries listing several topics take the first one, and technique labels (“Deep Learning”, “NLP”) internal AI-governance entries, and blanks are grouped as “other”.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>d <span class="ot">&lt;-</span> d <span class="sc">|&gt;</span></span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">topic_first =</span> <span class="fu">str_trim</span>(<span class="fu">str_split_i</span>(topic_raw, <span class="st">&quot;;&quot;</span>, <span class="dv">1</span>)),</span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">topic =</span> <span class="fu">case_when</span>(</span>
+<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;^Mission-Enabling&quot;</span>)       <span class="sc">~</span> <span class="st">&quot;mission_enabling&quot;</span>,</span>
+<span id="cb32-6"><a href="#cb32-6" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;^Law &amp; Justice&quot;</span>)          <span class="sc">~</span> <span class="st">&quot;law_justice&quot;</span>,</span>
+<span id="cb32-7"><a href="#cb32-7" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;^Health&quot;</span>)                 <span class="sc">~</span> </span>
+<span id="cb32-8"><a href="#cb32-8" aria-hidden="true" tabindex="-1"></a><span class="st">&quot;health&quot;</span>,</span>
+<span id="cb32-9"><a href="#cb32-9" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;^Government Services&quot;</span>)    <span class="sc">~</span> <span class="st">&quot;gov_services&quot;</span>,</span>
+<span id="cb32-10"><a href="#cb32-10" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;^Diplomacy&quot;</span>)              <span class="sc">~</span> <span class="st">&quot;diplomacy_trade&quot;</span>,</span>
+<span id="cb32-11"><a href="#cb32-11" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;^Science&quot;</span>)                <span class="sc">~</span> <span class="st">&quot;science_space&quot;</span>,</span>
+<span id="cb32-12"><a href="#cb32-12" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;Transportation|DOT&quot;</span>)      <span class="sc">~</span> <span class="st">&quot;transportation&quot;</span>,</span>
+<span id="cb32-13"><a href="#cb32-13" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;^Energy&quot;</span>)                 <span class="sc">~</span> <span class="st">&quot;energy_environment&quot;</span>,</span>
+<span id="cb32-14"><a href="#cb32-14" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;^Education&quot;</span>)              <span class="sc">~</span> <span class="st">&quot;education_workforce&quot;</span>,</span>
+<span id="cb32-15"><a href="#cb32-15" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(topic_first, <span class="st">&quot;^Emergency&quot;</span>)              <span class="sc">~</span> <span class="st">&quot;emergency_mgmt&quot;</span>,</span>
+<span id="cb32-16"><a href="#cb32-16" aria-hidden="true" tabindex="-1"></a>      <span class="cn">TRUE</span>                                               <span class="sc">~</span> </span>
+<span id="cb32-17"><a href="#cb32-17" aria-hidden="true" tabindex="-1"></a>  <span class="st">&quot;other&quot;</span></span>
+<span id="cb32-18"><a href="#cb32-18" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb32-19"><a href="#cb32-19" aria-hidden="true" tabindex="-1"></a>    <span class="at">topic =</span> <span class="fu">fct_relevel</span>(<span class="fu">factor</span>(topic), <span class="st">&quot;mission_enabling&quot;</span>)</span>
+<span id="cb32-20"><a href="#cb32-20" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb32-21"><a href="#cb32-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>topic_first)</span>
+<span id="cb32-22"><a href="#cb32-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb32-23"><a href="#cb32-23" aria-hidden="true" tabindex="-1"></a><span class="co"># check: every raw value went where intended</span></span>
+<span id="cb32-24"><a href="#cb32-24" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">count</span>(topic, topic_raw) <span class="sc">|&gt;</span> <span class="fu">print</span>(<span class="at">n =</span> <span class="cn">Inf</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 26 × 3
+   topic               topic_raw                                               n
+   &lt;fct&gt;               &lt;chr&gt;                                               &lt;int&gt;
+ 1 mission_enabling    Mission-Enabling                                      502
+ 2 mission_enabling    Mission-Enabling (internal agency support)            367
+ 3 diplomacy_trade     Diplomacy &amp; Trade                                      92
+ 4 diplomacy_trade     Diplomacy &amp; Trade; Mission-Enabling (internal agen…     1
+ 5 education_workforce Education &amp; Workforce                                  38
+ 6 emergency_mgmt      Emergency Management                                   18
+ 7 energy_environment  Energy &amp; the Environment                               38
+ 8 gov_services        Government Services (includes Benefits and Service…   162
+ 9 health              Health &amp; Medical                                      241
+10 law_justice         Law &amp; Justice                                         247
+11 other               AIML Platform/Environment                               1
+12 other               Administration of AI Governance, Processes, and Pr…    10
+13 other               Classification                                          1
+14 other               Deep Learning                                           6
+15 other               Department-Level AI Capabilities and Capacity           7
+16 other               NLP                                                     2
+17 other               Natural Language Processing                             3
+18 other               Other                                                 203
+19 other               Other; Mission-Enabling (internal agency support)       3
+20 other               Statistical Methods                                     3
+21 other               &lt;NA&gt;                                                   41
+22 science_space       Science &amp; Space                                        83
+23 transportation      AI used in Transportation Operations                   42
+24 transportation      DOT Sponsored External Research                         1
+25 transportation      Internal DOT Research Project                           6
+26 transportation      Transportation                                         15</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb34"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="co"># how many blank topics remain once unassessed outcomes are dropped?</span></span>
+<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(impacting), <span class="fu">is.na</span>(topic_raw)) <span class="sc">|&gt;</span> <span class="fu">nrow</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 8</code></pre>
+</div>
+</div>
+</section>
+<section id="stage-of-development" class="level3">
+<h3 class="anchored" data-anchor-id="stage-of-development">Stage of Development</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb36"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">count</span>(stage_raw, <span class="at">sort =</span> <span class="cn">TRUE</span>) <span class="sc">|&gt;</span> <span class="fu">print</span>(<span class="at">n =</span> <span class="cn">Inf</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 11 × 2
+   stage_raw                                      n
+   &lt;chr&gt;                                      &lt;int&gt;
+ 1 Operation and Maintenance                    874
+ 2 Acquisition and/or Development               404
+ 3 Initiated                                    370
+ 4 Implementation and Assessment                287
+ 5 Retired                                      142
+ 6 Planned                                       20
+ 7 In production                                 14
+ 8 Ideation                                       9
+ 9 Research or Administrative Action Complete     5
+10 In mission                                     4
+11 &lt;NA&gt;                                           4</code></pre>
+</div>
+</div>
+<p>Stage of development is grouped into four phases. Write-in values (“In production”, “In mission”) are treated as operational, and “Research or Administrative Action Complete” as retired. The 4 use cases with no stage are left missing.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb38"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>d <span class="ot">&lt;-</span> d <span class="sc">|&gt;</span></span>
+<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb38-3"><a href="#cb38-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">stage =</span> <span class="fu">case_when</span>(</span>
+<span id="cb38-4"><a href="#cb38-4" aria-hidden="true" tabindex="-1"></a>      stage_raw <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;Planned&quot;</span>, <span class="st">&quot;Ideation&quot;</span>, <span class="st">&quot;Initiated&quot;</span>,</span>
+<span id="cb38-5"><a href="#cb38-5" aria-hidden="true" tabindex="-1"></a>                       <span class="st">&quot;Acquisition and/or Development&quot;</span>)       <span class="sc">~</span></span>
+<span id="cb38-6"><a href="#cb38-6" aria-hidden="true" tabindex="-1"></a>        <span class="st">&quot;pre_deployment&quot;</span>,</span>
+<span id="cb38-7"><a href="#cb38-7" aria-hidden="true" tabindex="-1"></a>      stage_raw <span class="sc">==</span> <span class="st">&quot;Implementation and Assessment&quot;</span>             <span class="sc">~</span></span>
+<span id="cb38-8"><a href="#cb38-8" aria-hidden="true" tabindex="-1"></a>        <span class="st">&quot;pilot&quot;</span>,</span>
+<span id="cb38-9"><a href="#cb38-9" aria-hidden="true" tabindex="-1"></a>      stage_raw <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;Operation and Maintenance&quot;</span>,</span>
+<span id="cb38-10"><a href="#cb38-10" aria-hidden="true" tabindex="-1"></a>                       <span class="st">&quot;In production&quot;</span>, <span class="st">&quot;In mission&quot;</span>)          <span class="sc">~</span></span>
+<span id="cb38-11"><a href="#cb38-11" aria-hidden="true" tabindex="-1"></a>        <span class="st">&quot;operational&quot;</span>,</span>
+<span id="cb38-12"><a href="#cb38-12" aria-hidden="true" tabindex="-1"></a>      stage_raw <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&quot;Retired&quot;</span>,</span>
+<span id="cb38-13"><a href="#cb38-13" aria-hidden="true" tabindex="-1"></a>                       <span class="st">&quot;Research or Administrative Action Complete&quot;</span>) <span class="sc">~</span> <span class="st">&quot;retired&quot;</span>,</span>
+<span id="cb38-14"><a href="#cb38-14" aria-hidden="true" tabindex="-1"></a>      <span class="cn">TRUE</span>                                                     <span class="sc">~</span> <span class="cn">NA_character_</span></span>
+<span id="cb38-15"><a href="#cb38-15" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb38-16"><a href="#cb38-16" aria-hidden="true" tabindex="-1"></a>    <span class="at">stage =</span> <span class="fu">factor</span>(stage, <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">&quot;operational&quot;</span>, <span class="st">&quot;pilot&quot;</span>,</span>
+<span id="cb38-17"><a href="#cb38-17" aria-hidden="true" tabindex="-1"></a>                                     <span class="st">&quot;pre_deployment&quot;</span>, <span class="st">&quot;retired&quot;</span>))</span>
+<span id="cb38-18"><a href="#cb38-18" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb38-19"><a href="#cb38-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb38-20"><a href="#cb38-20" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">count</span>(stage, stage_raw) <span class="sc">|&gt;</span> <span class="fu">print</span>(<span class="at">n =</span> <span class="cn">Inf</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 11 × 3
+   stage          stage_raw                                      n
+   &lt;fct&gt;          &lt;chr&gt;                                      &lt;int&gt;
+ 1 operational    In mission                                     4
+ 2 operational    In production                                 14
+ 3 operational    Operation and Maintenance                    874
+ 4 pilot          Implementation and Assessment                287
+ 5 pre_deployment Acquisition and/or Development               404
+ 6 pre_deployment Ideation                                       9
+ 7 pre_deployment Initiated                                    370
+ 8 pre_deployment Planned                                       20
+ 9 retired        Research or Administrative Action Complete     5
+10 retired        Retired                                      142
+11 &lt;NA&gt;           &lt;NA&gt;                                           4</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb40"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">filter</span>(<span class="fu">is.na</span>(stage)) <span class="sc">|&gt;</span> <span class="fu">count</span>(agency)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 1 × 2
+  agency     n
+  &lt;chr&gt;  &lt;int&gt;
+1 FERC       4</code></pre>
+</div>
+</div>
+</section>
+<section id="commercial-ai-product" class="level3">
+<h3 class="anchored" data-anchor-id="commercial-ai-product">Commercial AI Product</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb42"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">count</span>(commercial_raw, <span class="at">sort =</span> <span class="cn">TRUE</span>) <span class="sc">|&gt;</span> <span class="fu">print</span>(<span class="at">n =</span> <span class="cn">Inf</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 24 × 2
+   commercial_raw                                                              n
+   &lt;chr&gt;                                                                   &lt;int&gt;
+ 1 None of the above.                                                       1579
+ 2 Searching for information using AI.                                       177
+ 3 None of the Above                                                          69
+ 4 Improving the quality of written communications using AI tools.            39
+ 5 Creating visual representations of data sets for reports and presentat…    38
+ 6 Summarizing the key points of a lengthy report using AI.                   37
+ 7 N/A                                                                        35
+ 8 Transcribing and summarizing a recorded meeting or interview using AI.     24
+ 9 Creating visually appealing presentations using AI-driven design sugge…    23
+10 Identifying unusual patterns in system logs from a single incident rep…    23
+11 Inputting large amounts of data from paper forms into a digital system…    20
+12 Collaborating in real-time using AI-assisted tools in word processors.     13
+13 Digitizing text from scanned documents or smart forms for archival pur…    13
+14 &lt;NA&gt;                                                                       12
+15 Curating news articles and updates based on user preferences using AI.      6
+16 Logging and analyzing time spent on tasks using AI-powered time manage…     5
+17 Prioritizing and categorizing incoming emails using AI.                     5
+18 Planning travel routes using AI-driven map applications.                    4
+19 Unlocking smartphones or other devices without the need for passwords …     4
+20 Generative AI-assisted legal research tool                                  2
+21 Scheduling and managing social media posts using AI.                        2
+22 Finding and booking travel accommodations using AI-powered platforms.       1
+23 Scheduling meetings or appointments or setting reminders using AI.          1
+24 Unlocking smartphones or other devices without the need for passwords …     1</code></pre>
+</div>
+</div>
+<p>Commercial AI is coded 1 if the use case matches one of OMB’s listed off-the-shelf AI products and 0 for “None of the above.” Agencies that answered “N/A” are coded 0, since the question asks whether any listed product applies; true blanks are left missing.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb44"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a>d <span class="ot">&lt;-</span> d <span class="sc">|&gt;</span></span>
+<span id="cb44-2"><a href="#cb44-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb44-3"><a href="#cb44-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">commercial_ai =</span> <span class="fu">case_when</span>(</span>
+<span id="cb44-4"><a href="#cb44-4" aria-hidden="true" tabindex="-1"></a>      <span class="fu">is.na</span>(commercial_raw) <span class="sc">~</span></span>
+<span id="cb44-5"><a href="#cb44-5" aria-hidden="true" tabindex="-1"></a>        <span class="cn">NA_integer_</span>,</span>
+<span id="cb44-6"><a href="#cb44-6" aria-hidden="true" tabindex="-1"></a>      <span class="fu">str_detect</span>(<span class="fu">str_to_lower</span>(commercial_raw), <span class="st">&quot;^none of the&quot;</span>) <span class="sc">~</span></span>
+<span id="cb44-7"><a href="#cb44-7" aria-hidden="true" tabindex="-1"></a>        <span class="dv">0</span>L,</span>
+<span id="cb44-8"><a href="#cb44-8" aria-hidden="true" tabindex="-1"></a>      commercial_raw <span class="sc">==</span> <span class="st">&quot;N/A&quot;</span> <span class="sc">~</span></span>
+<span id="cb44-9"><a href="#cb44-9" aria-hidden="true" tabindex="-1"></a>        <span class="dv">0</span>L,</span>
+<span id="cb44-10"><a href="#cb44-10" aria-hidden="true" tabindex="-1"></a>      <span class="cn">TRUE</span> <span class="sc">~</span></span>
+<span id="cb44-11"><a href="#cb44-11" aria-hidden="true" tabindex="-1"></a>        <span class="dv">1</span>L</span>
+<span id="cb44-12"><a href="#cb44-12" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb44-13"><a href="#cb44-13" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb44-14"><a href="#cb44-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb44-15"><a href="#cb44-15" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">count</span>(commercial_ai)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 3 × 2
+  commercial_ai     n
+          &lt;int&gt; &lt;int&gt;
+1             0  1683
+2             1   438
+3            NA    12</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb46"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a><span class="co"># how many blanks remain once outcomes are dropped?</span></span>
+<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(impacting), <span class="fu">is.na</span>(commercial_ai)) <span class="sc">|&gt;</span> <span class="fu">nrow</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 12</code></pre>
+</div>
+</div>
+</section>
+<section id="optional-fields-pii-development-method-custom-code" class="level3">
+<h3 class="anchored" data-anchor-id="optional-fields-pii-development-method-custom-code">Optional Fields: PII, development method, custom code</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb48"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a><span class="co"># overall share missing</span></span>
+<span id="cb48-2"><a href="#cb48-2" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> </span>
+<span id="cb48-3"><a href="#cb48-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb48-4"><a href="#cb48-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">pii_missing =</span> <span class="fu">mean</span>(<span class="fu">is.na</span>(pii_raw)),</span>
+<span id="cb48-5"><a href="#cb48-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">dev_missing =</span> <span class="fu">mean</span>(<span class="fu">is.na</span>(dev_method_raw)),</span>
+<span id="cb48-6"><a href="#cb48-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">code_missing =</span> <span class="fu">mean</span>(<span class="fu">is.na</span>(custom_code_raw))</span>
+<span id="cb48-7"><a href="#cb48-7" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 1 × 3
+  pii_missing dev_missing code_missing
+        &lt;dbl&gt;       &lt;dbl&gt;        &lt;dbl&gt;
+1       0.489       0.445        0.496</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb50"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a><span class="co"># by agency, largest agencies first</span></span>
+<span id="cb50-2"><a href="#cb50-2" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span> </span>
+<span id="cb50-3"><a href="#cb50-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(agency) <span class="sc">|&gt;</span></span>
+<span id="cb50-4"><a href="#cb50-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb50-5"><a href="#cb50-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">n =</span> <span class="fu">n</span>(),</span>
+<span id="cb50-6"><a href="#cb50-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">n_impacting =</span> <span class="fu">sum</span>(impacting, <span class="at">na.rm =</span> T),</span>
+<span id="cb50-7"><a href="#cb50-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">pii_missing =</span> <span class="fu">mean</span>(<span class="fu">is.na</span>(pii_raw)),</span>
+<span id="cb50-8"><a href="#cb50-8" aria-hidden="true" tabindex="-1"></a>    <span class="at">dev_missing =</span> <span class="fu">mean</span>(<span class="fu">is.na</span>(dev_method_raw)),</span>
+<span id="cb50-9"><a href="#cb50-9" aria-hidden="true" tabindex="-1"></a>    <span class="at">code_missing =</span> <span class="fu">mean</span>(<span class="fu">is.na</span>(custom_code_raw))</span>
+<span id="cb50-10"><a href="#cb50-10" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb50-11"><a href="#cb50-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(<span class="fu">desc</span>(n)) <span class="sc">|&gt;</span></span>
+<span id="cb50-12"><a href="#cb50-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">print</span>(<span class="at">n=</span><span class="cn">Inf</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 41 × 6
+   agency     n n_impacting pii_missing dev_missing code_missing
+   &lt;chr&gt;  &lt;int&gt;       &lt;int&gt;       &lt;dbl&gt;       &lt;dbl&gt;        &lt;dbl&gt;
+ 1 HHS      271           4      0.542       0.325        0.531 
+ 2 DOJ      240         124      1           1            1     
+ 3 VA       229         145      0.266       0.323        0.266 
+ 4 DHS      183          34      0.617       0.492        0.617 
+ 5 DOI      180           0      0.133       0.106        0.139 
+ 6 USAID    137          17      0.423       0.307        0.431 
+ 7 USDA      89           4      0.461       0.225        0.461 
+ 8 DOE       79           3      0.203       0.177        0.228 
+ 9 DOL       70           2      0.671       0.671        0.686 
+10 DOT       66           0      0           0.424        0     
+11 DOC       57           0      0.491       0.386        0.544 
+12 FDIC      55           1      0.909       0.8          0.909 
+13 ED        54           0      1           1            1     
+14 TREAS     54           2      0.574       0.370        0.574 
+15 STATE     51           0      0.0784      0.0588       0.0980
+16 FRB       50           0      0.4         0.38         0.44  
+17 TVA       39           0      0.0769      0.462        0.0769
+18 SEC       28           0      0.393       0.286        0.393 
+19 GSA       24           1      0           0            0     
+20 SSA       23           9      0           0            0     
+21 FHFA      18           0      0.889       0.889        0.889 
+22 NASA      18           0      0           0            0     
+23 EPA       17           1      0.765       0.882        0.765 
+24 NCUA      16           0      0.875       0.875        0.875 
+25 NSF       16           0      0.938       0.875        0.875 
+26 NARA       9           0      0.556       0.556        0.556 
+27 EEOC       8           0      1           1            1     
+28 USAGM      8           0      1           1            1     
+29 FTC        6           0      0           0            1     
+30 HUD        6           1      0           0            0     
+31 PT         5           0      1           1            1     
+32 CFPB       4           0      1           1            1     
+33 CFTC       4           1      0           0            0.5   
+34 FERC       4           0      0           0.75         0     
+35 USTDA      4           0      0           0            0     
+36 EAC        2           0      1           1            1     
+37 NTSB       2           0      1           1            1     
+38 OPM        2           2      1           0.5          1     
+39 PBGC       2           0      0           0            0     
+40 USCCR      2           0      1           1            1     
+41 PRC        1           0      0           0            0     </code></pre>
+</div>
+</div>
+<p>PII, development method, and custom code are optional fields with roughly half their values missing, and DOJ (124 of 351 impacting cases) leaves all three blank. Using them as use-case predictors would drop DOJ entirely, so they are excluded. Instead, I summarize each agency’s disclosure as the share of these three fields it answered, a candidate agency-level predictor.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb52"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a>d <span class="ot">&lt;-</span> d <span class="sc">|&gt;</span></span>
+<span id="cb52-2"><a href="#cb52-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb52-3"><a href="#cb52-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">n_optional_answered =</span> (<span class="sc">!</span><span class="fu">is.na</span>(pii_raw)) <span class="sc">+</span></span>
+<span id="cb52-4"><a href="#cb52-4" aria-hidden="true" tabindex="-1"></a>      (<span class="sc">!</span><span class="fu">is.na</span>(dev_method_raw)) <span class="sc">+</span> (<span class="sc">!</span><span class="fu">is.na</span>(custom_code_raw))</span>
+<span id="cb52-5"><a href="#cb52-5" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb52-6"><a href="#cb52-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(agency) <span class="sc">|&gt;</span></span>
+<span id="cb52-7"><a href="#cb52-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">agency_completeness =</span> <span class="fu">mean</span>(n_optional_answered) <span class="sc">/</span><span class="dv">3</span>) <span class="sc">|&gt;</span></span>
+<span id="cb52-8"><a href="#cb52-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>()</span>
+<span id="cb52-9"><a href="#cb52-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb52-10"><a href="#cb52-10" aria-hidden="true" tabindex="-1"></a>d <span class="sc">|&gt;</span></span>
+<span id="cb52-11"><a href="#cb52-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(agency, agency_completeness) <span class="sc">|&gt;</span></span>
+<span id="cb52-12"><a href="#cb52-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(agency_completeness) <span class="sc">|&gt;</span></span>
+<span id="cb52-13"><a href="#cb52-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">print</span>(<span class="at">n=</span><span class="cn">Inf</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 41 × 2
+   agency agency_completeness
+   &lt;chr&gt;                &lt;dbl&gt;
+ 1 CFPB                 0    
+ 2 EAC                  0    
+ 3 EEOC                 0    
+ 4 NTSB                 0    
+ 5 PT                   0    
+ 6 USAGM                0    
+ 7 USCCR                0    
+ 8 DOJ                  0    
+ 9 ED                   0    
+10 NSF                  0.104
+11 FHFA                 0.111
+12 NCUA                 0.125
+13 FDIC                 0.127
+14 OPM                  0.167
+15 EPA                  0.196
+16 DOL                  0.324
+17 DHS                  0.424
+18 NARA                 0.444
+19 TREAS                0.494
+20 DOC                  0.526
+21 HHS                  0.534
+22 FRB                  0.593
+23 USAID                0.613
+24 USDA                 0.618
+25 SEC                  0.643
+26 FTC                  0.667
+27 VA                   0.715
+28 FERC                 0.75 
+29 TVA                  0.795
+30 DOE                  0.797
+31 CFTC                 0.833
+32 DOT                  0.859
+33 DOI                  0.874
+34 STATE                0.922
+35 GSA                  1    
+36 HUD                  1    
+37 NASA                 1    
+38 SSA                  1    
+39 PBGC                 1    
+40 PRC                  1    
+41 USTDA                1    </code></pre>
+</div>
+</div>
+</section>
+</section>
+<section id="analytic-sample-and-save" class="level2">
+<h2 class="anchored" data-anchor-id="analytic-sample-and-save">Analytic sample and save</h2>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb54"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb54-1"><a href="#cb54-1" aria-hidden="true" tabindex="-1"></a>keep <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;use_case&quot;</span>, <span class="st">&quot;agency&quot;</span>, <span class="st">&quot;agency_name&quot;</span>, <span class="st">&quot;bureau&quot;</span>, </span>
+<span id="cb54-2"><a href="#cb54-2" aria-hidden="true" tabindex="-1"></a>          <span class="st">&quot;bureau_id&quot;</span>, <span class="st">&quot;impact_cat&quot;</span>, <span class="st">&quot;impacting&quot;</span>, <span class="st">&quot;topic&quot;</span>,</span>
+<span id="cb54-3"><a href="#cb54-3" aria-hidden="true" tabindex="-1"></a>          <span class="st">&quot;topic_raw&quot;</span>, <span class="st">&quot;stage&quot;</span>, <span class="st">&quot;commercial_ai&quot;</span>, </span>
+<span id="cb54-4"><a href="#cb54-4" aria-hidden="true" tabindex="-1"></a>          <span class="st">&quot;agency_completeness&quot;</span>, <span class="st">&quot;purpose&quot;</span>, <span class="st">&quot;outputs&quot;</span>)</span>
+<span id="cb54-5"><a href="#cb54-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb54-6"><a href="#cb54-6" aria-hidden="true" tabindex="-1"></a>ai_all <span class="ot">&lt;-</span> d <span class="sc">|&gt;</span> <span class="fu">select</span>(<span class="fu">all_of</span>(keep))</span>
+<span id="cb54-7"><a href="#cb54-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb54-8"><a href="#cb54-8" aria-hidden="true" tabindex="-1"></a>ai_analytic <span class="ot">&lt;-</span> ai_all <span class="sc">|&gt;</span> </span>
+<span id="cb54-9"><a href="#cb54-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(impacting), <span class="sc">!</span><span class="fu">is.na</span>(stage))</span>
+<span id="cb54-10"><a href="#cb54-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb54-11"><a href="#cb54-11" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(ai_all, <span class="fu">here</span>(<span class="st">&quot;data&quot;</span>, <span class="st">&quot;clean&quot;</span>, <span class="st">&quot;ai_inventory_clean.rds&quot;</span>))</span>
+<span id="cb54-12"><a href="#cb54-12" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(ai_analytic, <span class="fu">here</span>(<span class="st">&quot;data&quot;</span>, <span class="st">&quot;clean&quot;</span>, <span class="st">&quot;ai_analytic.rds&quot;</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb55"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(</span>
+<span id="cb55-2"><a href="#cb55-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">step =</span> <span class="fu">c</span>(<span class="st">&quot;All 2024 use cases&quot;</span>,</span>
+<span id="cb55-3"><a href="#cb55-3" aria-hidden="true" tabindex="-1"></a>           <span class="st">&quot;Drop: outcome unassessed or blank&quot;</span>,</span>
+<span id="cb55-4"><a href="#cb55-4" aria-hidden="true" tabindex="-1"></a>           <span class="st">&quot;Drop: stage of development missing&quot;</span>,</span>
+<span id="cb55-5"><a href="#cb55-5" aria-hidden="true" tabindex="-1"></a>           <span class="st">&quot;Analytic sample&quot;</span>),</span>
+<span id="cb55-6"><a href="#cb55-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">n =</span> <span class="fu">c</span>(<span class="fu">nrow</span>(ai_all),</span>
+<span id="cb55-7"><a href="#cb55-7" aria-hidden="true" tabindex="-1"></a>        <span class="sc">-</span><span class="fu">sum</span>(<span class="fu">is.na</span>(ai_all<span class="sc">$</span>impacting)),</span>
+<span id="cb55-8"><a href="#cb55-8" aria-hidden="true" tabindex="-1"></a>        <span class="sc">-</span><span class="fu">sum</span>(<span class="sc">!</span><span class="fu">is.na</span>(ai_all<span class="sc">$</span>impacting) <span class="sc">&amp;</span> <span class="fu">is.na</span>(ai_all<span class="sc">$</span>stage)),</span>
+<span id="cb55-9"><a href="#cb55-9" aria-hidden="true" tabindex="-1"></a>        <span class="fu">nrow</span>(ai_analytic))</span>
+<span id="cb55-10"><a href="#cb55-10" aria-hidden="true" tabindex="-1"></a>) <span class="sc">|&gt;</span></span>
+<span id="cb55-11"><a href="#cb55-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">kable</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: left;">step</th>
+<th style="text-align: right;">n</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">All 2024 use cases</td>
+<td style="text-align: right;">2133</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Drop: outcome unassessed or blank</td>
+<td style="text-align: right;">-60</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Drop: stage of development missing</td>
+<td style="text-align: right;">-4</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Analytic sample</td>
+<td style="text-align: right;">2069</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb56"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb56-1"><a href="#cb56-1" aria-hidden="true" tabindex="-1"></a>ai_analytic <span class="sc">|&gt;</span></span>
+<span id="cb56-2"><a href="#cb56-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb56-3"><a href="#cb56-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">agencies =</span> <span class="fu">n_distinct</span>(agency),</span>
+<span id="cb56-4"><a href="#cb56-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">bureaus =</span> <span class="fu">n_distinct</span>(bureau_id),</span>
+<span id="cb56-5"><a href="#cb56-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">n_impacting =</span> <span class="fu">sum</span>(impacting),</span>
+<span id="cb56-6"><a href="#cb56-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">pct_impact =</span> <span class="fu">round</span>(<span class="dv">100</span> <span class="sc">*</span> <span class="fu">mean</span>(impacting), <span class="dv">1</span>)</span>
+<span id="cb56-7"><a href="#cb56-7" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb56-8"><a href="#cb56-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">kable</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<thead>
+<tr class="header">
+<th style="text-align: right;">agencies</th>
+<th style="text-align: right;">bureaus</th>
+<th style="text-align: right;">n_impacting</th>
+<th style="text-align: right;">pct_impact</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">339</td>
+<td style="text-align: right;">351</td>
+<td style="text-align: right;">17</td>
+</tr>
+</tbody>
+</table>
+</div>
 </div>
 </section>
 
