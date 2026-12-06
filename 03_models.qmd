@@ -86,6 +86,8 @@ anova(null_model, null_model0)
 # convert intercept to a probability
 fixef(null_model)           
 plogis(fixef(null_model))    
+
+saveRDS(null_model, here("data", "clean", "ai_model_data.rds"))
 ```
 
 Adding a random intercept for agency greatly improves model fit compared with a model that ignores agency (AIC dropped from 1878.5 to 1154.3). The agency variance is 5.78, giving an ICC of 0.64: about 64% of the variation in whether use cases are classified as impacting is between agencies. Put another way, the median odds ratio is about 9.9, meaning a use case's odds of being classified as impacting can be roughly 10 times higher depending on which agency submitted it. 
@@ -109,6 +111,8 @@ anova(null_model, m1)
 VarCorr(null_model)
 VarCorr(m1)
 performance::icc(m1)
+
+saveRDS(m1, here("data", "clean", "ai_model_data.rds"))
 ```
 Adding topic area, stage of development, and commercial AI status substantially improves model fit compared with the empty model. m1 was fit with the bobyqa optimizer after the default optimizer produced a convergence warning.
 
@@ -134,6 +138,8 @@ summary(m2)
 anova(m1, m2)
 VarCorr(m1)
 VarCorr(m2)
+
+saveRDS(m2, here("data", "clean", "ai_model_data.rds"))
 ```
 
 To test whether remaining agency differences reflect general reporting thoroughness, M2 adds each agency's disclosure completeness (the share of optional PII, development-method, and custom-code fields answered, scaled per 10 percentage points). Completeness was unrelated to classification: each 10-point increase was associated with essentially no change in the odds of a use case being classified as impacting. Adding it did not improve model fit, and the agency variance was virtually unchanged. All other coefficients were essentially identical to M1.
@@ -290,6 +296,8 @@ bind_rows(
     pct_single = round(100 * mean(size == 1))
   ) |>
   kable()
+
+saveRDS(ai_2, here("data", "clean", "ai_model_data.rds"))
 ```
 Grouping use cases by agency × topic yields 118 groups (median 5.5 use cases; 25% singletons), compared with 337 bureaus (median 2; 40% singletons), providing more within-group information for estimating a middle level of variation.
 
@@ -325,6 +333,9 @@ tibble(
   middle_var = c(NA, 4.188, 2.445)
 ) |>
   kable()
+
+saveRDS(m_bureau, here("data", "clean", "ai_model_data.rds"))
+saveRDS(m_agtopic, here("data", "clean", "ai_model_data.rds"))
 ```
 
 To test whether the agency-level finding depends on how organizational structure is defined, m1 was refit with an additional level nested within agencies: bureau (337 groups) or agency × topic area (118 groups). Both models converged without warnings and neither was singular. The agency variance remains substantial in every specification but is smaller once a middle level is added, falling from 2.74 in the two-level model to 1.98 with agency × topic and 1.41 with bureau. The middle-level variances are large (2.45 for agency × topic; 4.19 for bureau), indicating that a meaningful share of the variation attributed to agencies in the main model reflects differences between units within agencies, such as different offices, or different topic areas within the same agency, classifying similar use cases differently.
