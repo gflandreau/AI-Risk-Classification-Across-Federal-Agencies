@@ -21,6 +21,7 @@ library(lme4)
 library(performance) 
 library(ggplot2)
 library(dplyr)
+library(DHARMa)
 
 # Data from 01_clean.qmd
 ai  <- readRDS(here("data", "clean", "ai_analytic.rds"))        
@@ -330,9 +331,60 @@ To test whether the agency-level finding depends on how organizational structure
 
 Across all three models, the combined organizational variance (agency plus middle level) is large: roughly 57–63% of the latent variation lies above the use-case level. The central conclusion, that classification depends heavily on where a use case is submitted and not only on what the AI is used for, is therefore robust. The sensitivity analysis refines it: classification practices appear to vary both between agencies and between components within them. The bureau-level estimate should be interpreted cautiously, because 40% of bureaus contain a single use case.
 
+## Diagnostics and sensitivity checks
+```{r grouping-aic}
+AIC(m1, m_bureau, m_agtopic)
+```
+```{r fig-dharma}
+#| fig-cap: "Simulated residual diagnostics for M1 (DHARMa)."
+#| fig-width: 9
+#| fig-height: 4.5
+sim_m1 <- simulateResiduals(m1, n = 1000, seed = 2026)
+plot(sim_m1)
+```
+```{r dharma-tests}
+testDispersion(sim_m1)
+testOutliers(sim_m1, type = "bootstrap")
 
+# residuals aggregated to the agency level
+sim_agency <- recalculateResiduals(sim_m1, group = ai_2$agency)
+testUniformity(sim_agency)
+```
 
+```{r sens-unassessed}
+# start from all use cases, including the 60 unassessed
+ai_sens <- readRDS(here("data", "clean", "ai_inventory_clean.rds")) |>
+  filter(!is.na(stage), !is.na(commercial_ai)) |>
+  mutate(
+    impacting = coalesce(impacting, 0L),   # unassessed -> not impacting
+    topic = fct_collapse(topic,
+                         other = c("other", "science_space",
+                                   "energy_environment", "emergency_mgmt")),
+    topic = fct_relevel(topic, "mission_enabling")
+  )
 
+nrow(ai_sens)   # should be larger than 2,057
+
+m1_sens <- glmer(impacting ~ topic + stage + commercial_ai + (1 | agency),
+                 data = ai_sens, family = binomial,
+                 control = glmerControl(optimizer = "bobyqa"))
+
+# compare agency variance and key odds ratios with M1
+tibble(
+  model      = c("M1 (unassessed excluded)", "M1 (unassessed coded 0)"),
+  n          = c(nrow(ai_2), nrow(ai_sens)),
+  agency_var = c(as.data.frame(VarCorr(m1))$vcov,
+                 as.data.frame(VarCorr(m1_sens))$vcov)
+) |>
+  kable(digits = 2)
+
+exp(cbind(M1 = fixef(m1), M1_sens = fixef(m1_sens)))
+```
+Residual diagnostics for m1 were assessed with simulation-based (DHARMa) residuals, which are appropriate for binary outcomes where conventional residuals are uninformative (1,000 simulations). The residuals showed no evidence of misfit, the QQ plot followed the expected uniform distribution (Kolmogorov–Smirnov test, p = .71), there was no over- or under-dispersion (p = .80), and residuals showed no systematic pattern against model predictions. A bootstrapped outlier test identified one extreme residual among 2,057 observations, which is not more than expected by chance (p = .70). When residuals were aggregated to the agency level, uniformity (p = .07), dispersion (p = .83), and outlier tests (p = 1.00) were also non-significant, although the agency-level QQ plot shows a slight systematic deviation. With only 40 agencies, this suggests the normal distribution assumed for the agency random effects may be an imperfect approximation, but there is no strong evidence of misfit.
+
+The main analysis excluded 60 use cases that agencies had not classified (ex., "too new to assess"). Refitting m1 with these cases coded as not impacting (n = 2,117) produced nearly identical results: the agency variance changed from 2.74 to 2.66, and all key odds ratios kept the same direction and similar magnitude (e.g., health 20.8 vs. 20.9; law & justice 17.8 vs. 17.3; pilot 0.29 vs. 0.27; commercial AI 0.45 vs. 0.47). The conclusions do not depend on how unassessed use cases are handled.
+
+Adding a middle level also improved fit relative to the two-level model, AIC fell from 912.5 (M1) to 895.6 with agency × topic groups and to 857.3 with bureaus. Together with the variance estimates, this indicates that classification practices vary meaningfully within agencies as well as between them. Because the research question concerns agencies and 40% of bureaus contain a single use case, M1 is retained as the main model, with the three-level results reported as evidence that organizational variation extends below the agency level.
 
 
 
