@@ -10,4 +10,92 @@ execute:
   message: false
 ---
 
-## 
+## Setup
+```{r setup}
+library(tidyverse)
+library(here)
+library(lme4)
+library(knitr)
+library(modelsummary)
+library(ggplot2)
+
+# data
+ai_all <- readRDS(here("data", "clean", "ai_inventory_clean.rds"))
+ai_model <- readRDS(here("data", "clean", "ai_model_data.rds"))
+
+# fitted models (from 03_models.qmd)
+null_model <- readRDS(here("outputs", "null_model.rds"))
+m1 <- readRDS(here("outputs", "m1.rds"))
+m2 <- readRDS(here("outputs", "m2.rds"))
+m_bureau <- readRDS(here("outputs", "m_bureau.rds"))
+m_agtopic <- readRDS(here("outputs", "m_agtopic.rds"))
+m1_sens <- readRDS(here("outputs", "m1_sens.rds"))
+```
+
+# Agency Variation in Self-Classified AI Risk: A multilevel Analysis of the 2024 Federal AI Use Case Inventory
+
+## Introduction
+
+## Data & Data Justification
+```{r}
+#| label: tbl-sample-flow
+#| tbl-cap: "Construction of the analytic sample."
+n_all        <- nrow(ai_all)
+n_unassessed <- sum(is.na(ai_all$impacting))
+n_no_stage   <- sum(!is.na(ai_all$impacting) & is.na(ai_all$stage))
+n_no_comm    <- sum(!is.na(ai_all$impacting) & !is.na(ai_all$stage) &
+                      is.na(ai_all$commercial_ai))
+
+tibble(
+  step = c("All 2024 use cases",
+           "Drop: outcome unassessed or blank",
+           "Drop: stage of development missing",
+           "Drop: commercial AI status missing",
+           "Analytic sample"),
+  n = c(n_all, -n_unassessed, -n_no_stage, -n_no_comm, nrow(ai_model))
+) |>
+  kable(col.names = c("Step", "N"))
+
+# check: the steps should add up to the final sample
+stopifnot(n_all - n_unassessed - n_no_stage - n_no_comm == nrow(ai_model))
+```
+
+## Why a Multilevel Logistic Model?
+
+```{r fig-within-topic}
+#| fig-cap: "Agency impacting rates within topic area (agency–topic combinations with at least 10 use cases). Point size shows number of use cases."
+#| fig-width: 8
+#| fig-height: 5
+label_df <- within_topic |>
+  filter(topic %in% c("health", "law_justice", "gov_services", "transportation"))
+
+p_within <- ggplot(within_topic,
+                   aes(x = prop, 
+                       y = fct_reorder(topic, prop, .fun = max))) +
+  geom_point(aes(size = n), alpha = 0.6) +
+  geom_text_repel(data = label_df, aes(label = agency),
+                  size = 3, direction = "y", 
+                  nudge_y = 0.3,
+                  min.segment.length = 0, seed = 1) +
+  scale_x_continuous(labels = scales::percent, 
+                     limits = c(0, 1)) +
+  scale_size_area(max_size = 5) +
+  labs(x = "Agency impacting rate within topic", 
+       y = NULL, size = "Use cases") +
+  theme_minimal()
+p_within
+
+ggsave(here("outputs", "figs", "within_topic_rates.png"), p_within,
+       width = 8, height = 5, dpi = 300)
+```
+
+
+
+
+
+
+
+
+
+
+

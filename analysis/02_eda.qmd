@@ -78,7 +78,8 @@ p_sizes <- ggplot(cluster_sizes, aes(size)) +
   scale_x_log10() +
   facet_wrap(~ level, scales = "free_y") +
   labs(x = "Number of use cases in the group (log scale)",
-       y = "Number of groups")
+       y = "Number of groups") +
+  theme_minimal()
 p_sizes
 
 ggsave(here("outputs", "figs", "cluster_sizes.png"),
@@ -124,28 +125,52 @@ tibble(
 ) |>
   kable()
 ```
+```{r agency-order}
+agency_summary <- ai_model |>
+  group_by(agency) |>
+  summarise(n = n(), n_impacting = sum(impacting), .groups = "drop") |>
+  mutate(rate = n_impacting /n)
+
+agency_order <- agency_summary |>
+  arrange(rate, n) |>
+  pull(agency)
+```
+
 
 ```{r fig-agency-rates}
-#| fig-cap: "Raw impact rates by agency with 95% Wilson intervals. Point size shows number of use cases; dashed line is the overall rate."
+#| fig-cap: "Each black point is an agency's raw (unpooled) share of use cases classified as rights- or safety-impacting; point size shows its number of use cases. Grey horizontal lines are 95% Wilson confidence intervals. The dashed vertical line is the overall rate across all use cases (17%). Agencies are ordered by raw rate, the same order used in the shrinkage plot."
 #| fig-width: 8
-#| fig-height: 8
+#| fig-height: 9
+
+agency_rates <- agency_summary |>
+  mutate(binom.confint(n_impacting, n, methods = "wilson") |>
+           select(lower, upper),
+         agency = factor(agency, levels = agency_order))
+
+overall_rate <- mean(ai_model$impacting)
 
 p_agency <- ggplot(agency_rates,
-                   aes(x = prop, 
-                       y = fct_reorder(agency, prop))) +
-  geom_vline(xintercept = overall, linetype = "dashed",
-             color = "grey50") +
+                   aes(x = rate, 
+                       y = agency)) +
   geom_linerange(aes(xmin = lower, xmax = upper),
                  color = "grey60") +
-  geom_point(aes(size=n)) +
-  scale_x_continuous(labels = scales::percent,
-                     limits = c(0,1)) +
-  scale_size_area(max_size = 5) +
-  labs(x = "Share of use cases classified as rights or safety impacting",
-       y = NULL, size = "Use cases") +
-  theme_minimal()
+  geom_point(aes(size=n), color = "black") +
+ annotate("text", x = overall_rate, y = length(agency_order) + 0.8,
+           label = paste0("Overall rate: ", scales::percent(overall_rate, 1)),
+           hjust = -0.05, size = 3.2, color = "grey30") +
+  scale_x_continuous(labels = scales::percent, limits = c(0, 1),
+                     expand = expansion(mult = c(0.01, 0.02))) +
+  scale_size_area(max_size = 6, breaks = c(10, 50, 100, 200)) +
+  coord_cartesian(clip = "off") +
+  labs(title = "Raw impacting rates vary widely across agencies",
+       subtitle = "Share of each agency's AI use cases classified as rights- or safety-impacting",
+       x = "Share of use cases classified as impacting (raw rate, 95% Wilson CI)",
+       y = NULL,
+       size = "Number of\nuse cases") +
+  theme_minimal() +
+  theme(plot.title.position = "plot",
+        legend.position = "right")
 p_agency
-
 ggsave(here("outputs", "figs", "agency_rates_raw.png"), p_agency, width = 8, height = 8, dpi = 300)
 ```
 
