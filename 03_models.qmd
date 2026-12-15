@@ -64,28 +64,28 @@ After clustering and dropping in this section, the final number of rows I have f
 
 ```{r empty-model}
 # fit glmer
-null_model <- glmer(impacting ~ 1 + (1 | agency), 
+m0 <- glmer(impacting ~ 1 + (1 | agency), 
                     data = ai_2, 
                     family = binomial)
 
-summary(null_model)
+summary(m0)
 
 # extract agency variance
-VarCorr(null_model)
+VarCorr(m0)
 
 # compute ICC
-performance::icc(null_model)
+performance::icc(m0)
 
-# compare null_model to glm() with no agency effect
-null_model0 <- glm(impacting ~ 1,
+# compare m0 to glm() with no agency effect
+null_model <- glm(impacting ~ 1,
                    data = ai_2,
                    family = binomial)
-AIC(null_model, null_model0)
-anova(null_model, null_model0)
+AIC(m0, null_model)
+anova(m0, null_model)
 
 # convert intercept to a probability
-fixef(null_model)           
-plogis(fixef(null_model))    
+fixef(m0)           
+plogis(fixef(m0))    
 
 ```
 
@@ -103,11 +103,11 @@ m1 <- glmer(impacting ~ topic + stage + commercial_ai +
             control = glmerControl(optimizer = "bobyqa"))
 summary(m1)
 
-# comparing null_model and m1
-anova(null_model, m1)
+# comparing m0 and m1
+anova(m0, m1)
 
 # how much did the variance change?
-VarCorr(null_model)
+VarCorr(m0)
 VarCorr(m1)
 performance::icc(m1)
 
@@ -203,16 +203,16 @@ raw <- ai_2 |>
   summarise(n = n(), raw = mean(impacting), .groups = "drop")
 
 # model (partial pooling) estimate for each agency, as a probability
-pooled <- as.data.frame(ranef(null_model)) |>
+pooled <- as.data.frame(ranef(m0)) |>
   transmute(agency = as.character(grp),
-            pooled = plogis(fixef(null_model)[1] + condval))
+            pooled = plogis(fixef(m0)[1] + condval))
 
 # join
 shrink <- left_join(raw, pooled, by = "agency")
 
 # shrinkage plot
 p_shrink <- ggplot(shrink, aes(y = fct_reorder(agency, raw))) +
-  geom_vline(xintercept = plogis(fixef(null_model)[1]),
+  geom_vline(xintercept = plogis(fixef(m0)[1]),
              linetype = "dashed", colour = "cadetblue4") +
   geom_segment(aes(x = raw, xend = pooled, yend = fct_reorder(agency, raw)),
                colour = "grey60",
@@ -345,6 +345,7 @@ AIC(m1, m_bureau, m_agtopic)
 sim_m1 <- simulateResiduals(m1, n = 1000, seed = 2026)
 plot(sim_m1)
 ```
+
 ```{r dharma-tests}
 testDispersion(sim_m1)
 testOutliers(sim_m1, type = "bootstrap")
@@ -391,7 +392,7 @@ Adding a middle level also improved fit relative to the two-level model, AIC fel
 
 ## Save Models
 ```{r save-models}
-saveRDS(null_model, here("outputs", "null_model.rds"))
+saveRDS(m0, here("outputs", "m0.rds"))
 saveRDS(m1, here("outputs", "m1.rds"))
 saveRDS(m2, here("outputs", "m2.rds"))
 saveRDS(m_bureau, here("outputs", "m_bureau.rds"))
@@ -399,6 +400,127 @@ saveRDS(m_agtopic, here("outputs", "m_agtopic.rds"))
 saveRDS(m1_sens, here("outputs", "m1_sens.rds"))
 saveRDS(ai_2, here("data", "clean", "ai_model_data.rds"))
 ```
+
+## Tables and Figures Added
+```{r tbl-models}
+#| tbl-cap: "Multilevel logistic models of classification as rights- or safety-impacting. Odds ratios with 95% confidence intervals in brackets. Reference categories: mission-enabling (topic), operational (stage), non-commercial AI."
+models <- list("M0: Empty" = m0,
+               "M1: Use-case predictors" = m1,
+               "M2: + Completeness" = m2)
+
+agency_var <- sapply(models, \(m) as.data.frame(VarCorr(m))$vcov)
+icc_vals   <- agency_var / (agency_var + pi^2 / 3)
+
+extra_rows <- data.frame(
+  term = c("Agency variance", "ICC (latent)"),
+  rbind(sprintf("%.2f", agency_var), sprintf("%.2f", icc_vals)),
+  check.names = FALSE
+)
+names(extra_rows)[-1] <- names(models)
+
+modelsummary(
+  models,
+  exponentiate = TRUE,
+  statistic = "conf.int",
+  coef_omit = "SD",
+  coef_rename = c(
+    "topicdiplomacy_trade"     = "Topic: Diplomacy & trade",
+    "topiceducation_workforce" = "Topic: Education & workforce",
+    "topicother"               = "Topic: Other",
+    "topicgov_services"        = "Topic: Government services",
+    "topichealth"              = "Topic: Health",
+    "topiclaw_justice"         = "Topic: Law & justice",
+    "topictransportation"      = "Topic: Transportation",
+    "stagepilot"               = "Stage: Pilot",
+    "stagepre_deployment"      = "Stage: Pre-deployment",
+    "stageretired"             = "Stage: Retired",
+    "commercial_ai"            = "Commercial AI product",
+    "completeness_10"          = "Disclosure completeness (per 10 pts)"
+  ),
+  gof_map = c("nobs", "aic", "bic"),
+  add_rows = extra_rows,
+  fmt = 2
+)
+```
+
+### Forest Fig
+```{r fig-forest}
+#| fig-cap: "Odds ratios from M1 with 95% Wald confidence intervals (log scale). Points to the right of the dashed line indicate higher odds of being classified as impacting than the reference category (mission-enabling topic; operational stage; non-commercial AI). Estimates are conditional on agency."
+#| fig-width: 8
+#| fig-height: 5
+or_df <- exp(cbind(OR = fixef(m1),
+                   confint(m1, parm = "beta_", method = "Wald"))) |>
+  as.data.frame() |>
+  rownames_to_column("term") |>
+  rename(lower = `2.5 %`, upper = `97.5 %`) |>
+  filter(term != "(Intercept)") |>
+  mutate(
+    group = case_when(
+      str_starts(term, "topic") ~ "Topic (vs. mission-enabling)",
+      str_starts(term, "stage") ~ "Stage (vs. operational)",
+      TRUE                      ~ "Commercial AI (vs. not)"
+    ),
+    label = term |>
+      str_remove("^topic|^stage") |>
+      str_replace_all("_", " ") |>
+      str_to_sentence() |>
+      str_replace("Gov services", "Government services") |>
+      str_replace("Law justice", "Law & justice") |>
+      str_replace("Pre deployment", "Pre-deployment") |>
+      str_replace("Commercial ai", "Commercial AI product")
+  )
+
+ggplot(or_df, aes(x = OR, y = fct_reorder(label, OR))) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_linerange(aes(xmin = lower, xmax = upper), colour = "grey55") +
+  geom_point(size = 2.5) +
+  scale_x_log10(breaks = c(0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50)) +
+  facet_grid(group ~ ., scales = "free_y", space = "free_y") +
+  labs(title = "What predicts classification as rights- or safety-impacting?",
+       x = "Odds ratio (log scale)", y = NULL) +
+  theme_minimal() +
+  theme(strip.text.y = element_text(angle = 0, hjust = 0),
+        plot.title.position = "plot")
+
+ggsave(here("outputs", "figs", "fig-forest.png"))
+```
+
+```{r fig-aic}
+#| fig-cap: "AIC for each model (lower indicates better fit after penalizing complexity). All models use the same 2,057 use cases. M1 (red) is the main model."
+#| fig-width: 8
+#| fig-height: 3.5
+glm_no_agency <- glm(impacting ~ 1, data = ai, family = binomial)
+
+aic_df <- tibble(
+  model = c("No agency effect (logistic)",
+            "M0: Empty (agency intercept)",
+            "M1: Use-case predictors (main model)",
+            "M2: + Disclosure completeness",
+            "M1 + agency × topic level",
+            "M1 + bureau level"),
+  AIC = c(AIC(glm_no_agency), AIC(m0), AIC(m1),
+          AIC(m2), AIC(m_agtopic), AIC(m_bureau)),
+  main = model == "M1: Use-case predictors (main model)"
+)
+
+ggplot(aic_df, aes(x = AIC, y = fct_reorder(model, AIC, .desc = TRUE))) +
+  geom_vline(xintercept = AIC(m1), linetype = "dashed", colour = "grey60") +
+  geom_point(aes(colour = main), size = 3, show.legend = FALSE) +
+  geom_text(aes(label = round(AIC, 1)), hjust = -0.3, size = 3.2) +
+  scale_colour_manual(values = c(`TRUE` = "firebrick", `FALSE` = "black")) +
+  scale_x_continuous(expand = expansion(mult = c(0.05, 0.12))) +
+  labs(title = "Model fit comparison",
+       x = "AIC (lower = better fit)", y = NULL) +
+  theme_minimal()
+  theme(plot.title.position = "plot")
+  
+ggsave(here("outputs", "figs", "fig-aic.png"))
+```
+
+
+
+
+
 
 
 

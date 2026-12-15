@@ -125,8 +125,9 @@ tibble(
 ) |>
   kable()
 ```
+
 ```{r agency-order}
-agency_summary <- ai_model |>
+agency_summary <- ai |>
   group_by(agency) |>
   summarise(n = n(), n_impacting = sum(impacting), .groups = "drop") |>
   mutate(rate = n_impacting /n)
@@ -147,7 +148,7 @@ agency_rates <- agency_summary |>
            select(lower, upper),
          agency = factor(agency, levels = agency_order))
 
-overall_rate <- mean(ai_model$impacting)
+overall_rate <- mean(ai$impacting)
 
 p_agency <- ggplot(agency_rates,
                    aes(x = rate, 
@@ -360,7 +361,6 @@ cor(agency_compare$agency_completeness, agency_compare$rate)
 ```
 
 Agencies differ sharply in how completely they report optional disclosure fields: nine agencies, including DOJ and Education, answered none of the PII, development-method, or custom-code questions, while seven answered all of them. Completeness is unrelated to agencies’ impacting rates (r = −0.02). The two agencies with the highest rates sit at opposite extremes, DOJ at 0% completeness and VA at about 70%, and many agencies with near-zero impacting rates span the full range of completeness. Disclosure completeness is therefore unlikely to explain much of the agency-level variance in the classification outcome; I will test it as an agency-level predictor in the model, expecting little change in the agency variance.
-
 
 
 

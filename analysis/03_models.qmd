@@ -19,16 +19,503 @@ library(knitr)
 library(modelsummary)    
 library(lme4)       
 library(performance) 
+library(ggplot2)
+library(dplyr)
+library(DHARMa)
 
-
+# Data from 01_clean.qmd
+ai  <- readRDS(here("data", "clean", "ai_analytic.rds"))        
+all <- readRDS(here("data", "clean",
+                    "ai_inventory_clean.rds")) 
 ```
 
 
+## Prepping Modeling Data
 
+```{r prep-model-data}
+# collapsing 3 zero-event topics
+ai_2 <- ai |>
+  mutate(topic = fct_collapse(topic, other = 
+                       c("science_space", "energy_environment",
+                         "emergency_mgmt")))
+count(ai_2)
 
+# dropping 12 commercial_ai NAs
+ai_2 <- drop_na(ai_2, commercial_ai)
+count(ai_2)
 
+# check reference for topic and stage
+contrasts(ai_2$topic)
+contrasts(ai_2$stage)
 
+# final # of rows
+count(ai_2)
+```
 
+Three topic areas (science & space, energy & environment, emergency management; n = 137) contain no impacting use cases, which would produce quasi-complete separation. Because topic serves as a control rather than a focal predictor, and these topics resemble the low-rate "other" category, they are combined with "other" in the main models. A penalized model retaining all categories is fit as a sensitivity check.
+
+Dropped the commercial_ai NAs so every model could use the same rows. Since it was only 12 NAs of over 2000, it will likely not have a large effect on the rest of the data or the fit of the model.
+
+The reference level for topic is mission_enabling. mission-enabling is the largest and most routine topic, and operational is AI actually in use. The reference topic for stage is operational, which again is the most used and common stage in the data.
+
+After clustering and dropping in this section, the final number of rows I have for the model is 2057.
+
+## Creating Empty Model
+
+```{r empty-model}
+# fit glmer
+m0 <- glmer(impacting ~ 1 + (1 | agency), 
+                    data = ai_2, 
+                    family = binomial)
+
+summary(m0)
+
+# extract agency variance
+VarCorr(m0)
+
+# compute ICC
+performance::icc(m0)
+
+# compare m0 to glm() with no agency effect
+null_model <- glm(impacting ~ 1,
+                   data = ai_2,
+                   family = binomial)
+AIC(m0, null_model)
+anova(m0, null_model)
+
+# convert intercept to a probability
+fixef(m0)           
+plogis(fixef(m0))    
+
+```
+
+Adding a random intercept for agency greatly improves model fit compared with a model that ignores agency (AIC dropped from 1878.5 to 1154.3). The agency variance is 5.78, giving an ICC of 0.64: about 64% of the variation in whether use cases are classified as impacting is between agencies. Put another way, the median odds ratio is about 9.9, meaning a use case's odds of being classified as impacting can be roughly 10 times higher depending on which agency submitted it. 
+
+The intercept (−4.25 on the log-odds scale) corresponds to a predicted probability of about 1.4%. This is the probability that a use case is classified as impacting in a typical agency, one whose random effect equals zero, which is roughly the median agency. It is much lower than the overall rate of 17% because impacting classifications are concentrated in a few large agencies: most agencies classify very few or none of their use cases as impacting, while VA and DOJ classify more than half of theirs. The overall 17% is weighted toward those large, high-rate agencies, whereas the model's intercept describes the typical agency. In a logistic multilevel model, coefficients are therefore conditional (agency-specific) rather than population-averaged.
+
+## Adding Use-Case Predictors
+```{r use-case-preds}
+# adding topic, stage, and commercial_ai to the model
+m1 <- glmer(impacting ~ topic + stage + commercial_ai + 
+              (1 | agency),
+            data = ai_2,
+            family = binomial,
+            control = glmerControl(optimizer = "bobyqa"))
+summary(m1)
+
+# comparing m0 and m1
+anova(m0, m1)
+
+# how much did the variance change?
+VarCorr(m0)
+VarCorr(m1)
+performance::icc(m1)
+
+```
+Adding topic area, stage of development, and commercial AI status substantially improves model fit compared with the empty model. m1 was fit with the bobyqa optimizer after the default optimizer produced a convergence warning.
+
+Coefficients are conditional on agency, they compare use cases within the same agency. Relative to mission-enabling cases, health use cases have about 21 times higher odds of being classified as impacting, and law & justice cases about 18 times higer. Government services and transportation are also associated with higher odds, although the transportation estimate is imprecise (SE=0.65) because it rests on few impacting cases. Diplomacy & trade, education & workforce, and other do not differ significantly from mission-enabling. Compared with operational use cases, those in pilot or pre-deployment have roughly 65–70% lower odds of being classified as impacting, while retired use cases do not differ significantly. Use cases matching a listed commercial AI product have about 55% lower odds.
+
+Accounting for these characterisitics reduces the agency variance from 5.78 to 2.74, a proportional change of about 53%. Roughly half of the between-agency differences in the empty model are associated with differences in what kinds of AI agencies use and how far along those systems are. However, substantial agency variation remains, the adjusted ICC is 0.45, meaning about 45% of the remaining latent variation lies between agencies, and the median odds ratio falls from about 9.9 to about 4.9. Two otherwise identical use cases, with the same topic, stage, and commercial status, submitted by two randomly chosen agencies would typically differ by a factor of about five in their odds of being classified as impacting. This is consistent with the exploratory finding that agencies classify use cases within the same topic very differently.
+
+## Adding agency-level predictor
+```{r agency-level-pred}
+# refitting agency_completeness so it shows a scale of 0% to 100%
+ai_2 <- ai_2 |>
+  mutate(completeness_10 = agency_completeness * 10)
+
+# adding agency_completeness to the model as m2
+m2 <- glmer(impacting ~ topic + stage + commercial_ai + 
+              completeness_10 + (1 | agency),
+            data = ai_2,
+            family = binomial,
+            control = glmerControl(optimizer = "bobyqa"))
+summary(m2)
+
+# comparing with m1
+anova(m1, m2)
+VarCorr(m1)
+VarCorr(m2)
+```
+
+To test whether remaining agency differences reflect general reporting thoroughness, M2 adds each agency's disclosure completeness (the share of optional PII, development-method, and custom-code fields answered, scaled per 10 percentage points). Completeness was unrelated to classification: each 10-point increase was associated with essentially no change in the odds of a use case being classified as impacting. Adding it did not improve model fit, and the agency variance was virtually unchanged. All other coefficients were essentially identical to M1.
+
+This is consistent with the exploratory finding that completeness and agency impacting rates are uncorrelated (r = −0.02). Agency differences in risk classification do not appear to reflect how thoroughly agencies report in general, which supports interpreting the remaining agency variance as differences in how agencies apply the classification framework itself. Because this test rests on only 40 agencies, it has limited power to detect a modest agency-level effect; the result indicates no evidence of a relationship rather than proof of none. M1 is retained as the final model.
+
+## Interpret the fixed effects
+```{r fixef}
+exp(cbind(OR = fixef(m1),
+          confint(m1, parm = "beta_", method = "Wald")))
+
+# table 1
+modelsummary(m1, exponentiate = T, statistic = "conf.int")
+```
+Table 1 reports odds ratios (ORs) with 95% Wald confidence intervals. Because the model includes an agency random intercept, these estimates are conditional: they compare use cases within the same agency, or describe a typical agency (random effect = 0), rather than averaging across all federal use cases. Reference categories are mission-enabling (topic), operational (stage), and non-commercial AI.
+
+What an AI system is used for is the strongest predictor of how it is classified. Within the same agency, health use cases have about 21 times higher odds of being classified as rights- or safety-impacting than mission-enabling use cases, and law & justice use cases about 18 times higher. Government services use cases also have substantially higher odds. Transportation use cases show a similarly large estimate, but the interval is very wide because the estimate rests on a small number of impacting cases concentrated in one agency, so it should be interpreted cautiously. Diplomacy & trade, education & workforce, and other topics do not differ meaningfully from mission-enabling use cases; their intervals include 1.
+
+Use cases that are not yet in regular operation are much less likely to be classified as impacting. Compared with operational use cases, pilots have about 71% lower odds and pre-deployment use cases about 66% lower odds. Retired use cases do not differ from operational ones. This is consistent with OMB's minimum risk-management practices applying to AI in active use: agencies may classify systems more carefully once they are deployed and directly affect decisions.
+
+Use cases matching a listed off-the-shelf commercial AI product (e.g., AI search, writing assistance, transcription) have about 55% lower odds of being classified as impacting, consistent with these tools mostly supporting routine internal work rather than decisions about individuals.
+
+Because the baseline probability is low, large odds ratios translate into more modest absolute probabilities. For a typical agency, an operational, non-commercial mission-enabling use case has about a 2% predicted probability of being classified as impacting. The same use case would have about a 30% probability if it were a health use case, about 27% if law & justice, and about 13% if government services.
+
+Use-case characteristics matter in expected ways: health, law-enforcement, and public-service AI, and AI already in operation, are much more likely to be classified as impacting, while off-the-shelf tools and early-stage projects are less likely. As shown above, however, these characteristics explain only about half of the between-agency variation, leaving substantial differences in how agencies classify otherwise similar use cases.
+
+## Agency Random Effects
+```{r agency-ranef}
+# random effects per agency
+ranef(m1)
+
+```
+
+```{r catplot}
+#| fig-width: 8
+#| fig-height: 5
+# caterpillar plot
+re_df <- as.data.frame(ranef(m1, condVar = TRUE)) |>
+  mutate(lower = condval - 1.96 * condsd,
+         upper = condval + 1.96 * condsd)
+
+p_catplot <- ggplot(re_df, aes(x = condval, y = fct_reorder(grp, condval))) +
+  geom_vline(xintercept = 0, linetype = "dashed", 
+             color = "grey50") +
+  geom_linerange(aes(xmin = lower, xmax = upper), 
+                 color = "cadetblue3") +
+  geom_point() +
+  labs(x = "Agency random effect (log-odds, relative to a typical agency)",
+       y = NULL) +
+  theme_minimal()
+p_catplot
+
+ggsave(here("outputs", "figs", "catplot.png"), p_catplot,
+       width = 8, height = 5, dpi = 300)
+```
+
+```{r shrinkplot}
+#| fig-cap: "Raw agency impacting rates (open circles, sized by number of use cases) and empty-model estimates (solid points). The dashed line is the predicted rate for a typical agency."
+#| fig-width: 8
+#| fig-height: 8
+
+# raw (no pooling) rate for each agency
+raw <- ai_2 |>
+  group_by(agency) |>
+  summarise(n = n(), raw = mean(impacting), .groups = "drop")
+
+# model (partial pooling) estimate for each agency, as a probability
+pooled <- as.data.frame(ranef(m0)) |>
+  transmute(agency = as.character(grp),
+            pooled = plogis(fixef(m0)[1] + condval))
+
+# join
+shrink <- left_join(raw, pooled, by = "agency")
+
+# shrinkage plot
+p_shrink <- ggplot(shrink, aes(y = fct_reorder(agency, raw))) +
+  geom_vline(xintercept = plogis(fixef(m0)[1]),
+             linetype = "dashed", colour = "cadetblue4") +
+  geom_segment(aes(x = raw, xend = pooled, yend = fct_reorder(agency, raw)),
+               colour = "grey60",
+               arrow = arrow(length = unit(0.12, "cm"))) +
+  geom_point(aes(x = raw, size = n), shape = 21, fill = "cadetblue1") +
+  geom_point(aes(x = pooled), size = 1.8) +
+  scale_x_continuous(labels = scales::percent) +
+  scale_size_area(max_size = 5) +
+  labs(x = "Share of use cases classified as impacting",
+       y = NULL, size = "Use cases") +
+  theme_minimal()
+p_shrink
+
+ggsave(here("outputs", "figs", "shrinkage.png"), p_shrink,
+       width = 8, height = 8, dpi = 300)
+```
+
+The caterpillar plot shows each agency's estimated random intercept from m1, its deviation from a typical agency on the log-odds scale after accounting for topic, stage, and commercial AI status, with 95% intervals. Agencies to the right of zero classify use cases as impacting more often than expected given what their AI is used for; agencies to the left classify fewer. VA and DOJ remain clearly above average, so their high rates are not fully explained by their concentration in health and law-enforcement AI. HHS falls clearly below average: once the model expects health use cases to be classified as impacting, HHS's near-zero rate stands out as unusually low. Most small agencies have wide intervals that overlap zero, reflecting how little information they provide.
+
+The shrinkage plot compares each agency's raw impacting rate with its estimate from the empty model, illustrating partial pooling. Agencies with few use cases are pulled strongly toward the typical agency: OPM, with a single use case classified as impacting, moves from a raw rate of 100% to an estimate of about 36%, and CFTC and HUD are pulled down as well. Small agencies with no impacting cases are nudged slightly upward. Large agencies such as VA, DOJ, and DOI barely move, because they provide enough data to support their own estimates. The amount of shrinkage therefore depends on how much information each agency contributes, which is why the multilevel model gives more reliable agency estimates than either raw agency rates (which overstate small-sample extremes) or a single pooled rate (which hides real differences between agencies).
+
+## Check for Estimation Problems
+```{r est-prob-check}
+# check for convergence warnings
+m1@optinfo$conv$lme4$messages
+
+# check for singular fit
+isSingular(m1)
+
+# compare optimizers
+af <- allFit(m1)
+ss <- summary(af)
+ss$which.OK
+ss$llik
+ss$fixef
+ss$sdor
+
+# check for separation
+ai_2 |> count(topic, impacting) |> pivot_wider(names_from = impacting, values_from = n)
+ai_2 |> count(stage, impacting) |> pivot_wider(names_from = impacting, values_from = n)
+```
+
+m1 initially produced a convergence warning with the default optimizer; refit with the bobyqa optimizer, it converged with no warnings, and the fit was not singular. To confirm that the estimates do not depend on the choice of optimizer, the model was refit with five optimizers using allFit(). All converged to the same log-likelihood (−443.26) and gave fixed-effect estimates agreeing to roughly three decimal places, well within their standard errors. Collapsing the three zero-event topic areas into "other" removed the source of quasi-complete separation: every remaining topic and stage category contains at least two impacting use cases, and no coefficient or standard error shows signs of separation. Some categories rest on very few impacting cases (education & workforce, 2; diplomacy & trade, 3; transportation, 7), which explains their wide confidence intervals; these estimates should be interpreted cautiously.
+
+## Grouping Sensitivity Check (agency x topic)
+
+```{r sensitivity-check}
+# creating the agency x topic ID
+ai_2 <- ai_2 |>
+  mutate(agency_topic = paste(agency, topic, sep = ": "))
+
+# check the nesting for agency and bureau
+ai_2 |>
+  group_by(agency_topic) |>
+  summarise(n_agencies = n_distinct(agency)) |>
+  filter(n_agencies > 1) |>
+  nrow()
+
+ai_2 |>
+  group_by(bureau) |>
+  summarise(n_bureaus = n_distinct(bureau)) |>
+  filter(n_bureaus > 1) |>
+  nrow()
+
+# compare group sizes
+bind_rows(
+  ai_2 |> count(bureau_id, name = "size")    |> mutate(level = "Bureau"),
+  ai_2 |> count(agency_topic, name = "size") |> mutate(level = "Agency × topic")
+  ) |>
+  group_by(level) |>
+  summarise(
+    groups     = n(),
+    median     = median(size),
+    mean       = round(mean(size), 1),
+    max        = max(size),
+    singletons = sum(size == 1),
+    pct_single = round(100 * mean(size == 1))
+  ) |>
+  kable()
+```
+Grouping use cases by agency × topic yields 118 groups (median 5.5 use cases; 25% singletons), compared with 337 bureaus (median 2; 40% singletons), providing more within-group information for estimating a middle level of variation.
+
+```{r control-models}
+# agency + bureau model
+m_bureau <- glmer(impacting ~ topic + stage + commercial_ai + 
+                    (1 | agency) + (1 | bureau_id),
+                  data = ai_2, family = binomial,
+                  control = glmerControl(optimizer = "bobyqa"))
+summary(m_bureau)
+
+# agency + agency-topic model
+m_agtopic <- glmer(impacting ~ topic + stage + commercial_ai +
+                     (1 | agency) + (1 | agency_topic),
+                   data = ai_2, family = binomial,
+                   control = glmerControl(optimizer = "bobyqa"))
+summary(m_agtopic)
+
+# variance
+VarCorr(m_bureau)
+VarCorr(m_agtopic)
+
+isSingular(m_bureau)
+isSingular(m_agtopic)
+
+anova(m1, m_bureau)
+anova(m1,m_agtopic)
+
+# table
+tibble(
+  model = c("A: agency only", "B: agency + bureau", "C: agency + agency × topic"),
+  agency_var = c(2.74, 1.412, 1.982),
+  middle_var = c(NA, 4.188, 2.445)
+) |>
+  kable()
+
+```
+
+To test whether the agency-level finding depends on how organizational structure is defined, m1 was refit with an additional level nested within agencies: bureau (337 groups) or agency × topic area (118 groups). Both models converged without warnings and neither was singular. The agency variance remains substantial in every specification but is smaller once a middle level is added, falling from 2.74 in the two-level model to 1.98 with agency × topic and 1.41 with bureau. The middle-level variances are large (2.45 for agency × topic; 4.19 for bureau), indicating that a meaningful share of the variation attributed to agencies in the main model reflects differences between units within agencies, such as different offices, or different topic areas within the same agency, classifying similar use cases differently.
+
+Across all three models, the combined organizational variance (agency plus middle level) is large: roughly 57–63% of the latent variation lies above the use-case level. The central conclusion, that classification depends heavily on where a use case is submitted and not only on what the AI is used for, is therefore robust. The sensitivity analysis refines it: classification practices appear to vary both between agencies and between components within them. The bureau-level estimate should be interpreted cautiously, because 40% of bureaus contain a single use case.
+
+## Diagnostics and sensitivity checks
+```{r grouping-aic}
+AIC(m1, m_bureau, m_agtopic)
+```
+```{r fig-dharma}
+#| fig-cap: "Simulated residual diagnostics for M1 (DHARMa)."
+#| fig-width: 9
+#| fig-height: 4.5
+sim_m1 <- simulateResiduals(m1, n = 1000, seed = 2026)
+plot(sim_m1)
+```
+
+```{r dharma-tests}
+testDispersion(sim_m1)
+testOutliers(sim_m1, type = "bootstrap")
+
+# residuals aggregated to the agency level
+sim_agency <- recalculateResiduals(sim_m1, group = ai_2$agency)
+testUniformity(sim_agency)
+```
+
+```{r sens-unassessed}
+# start from all use cases, including the 60 unassessed
+ai_sens <- readRDS(here("data", "clean", "ai_inventory_clean.rds")) |>
+  filter(!is.na(stage), !is.na(commercial_ai)) |>
+  mutate(
+    impacting = coalesce(impacting, 0L),   # unassessed -> not impacting
+    topic = fct_collapse(topic,
+                         other = c("other", "science_space",
+                                   "energy_environment", "emergency_mgmt")),
+    topic = fct_relevel(topic, "mission_enabling")
+  )
+
+nrow(ai_sens)   # should be larger than 2,057
+
+m1_sens <- glmer(impacting ~ topic + stage + commercial_ai + (1 | agency),
+                 data = ai_sens, family = binomial,
+                 control = glmerControl(optimizer = "bobyqa"))
+
+# compare agency variance and key odds ratios with M1
+tibble(
+  model      = c("M1 (unassessed excluded)", "M1 (unassessed coded 0)"),
+  n          = c(nrow(ai_2), nrow(ai_sens)),
+  agency_var = c(as.data.frame(VarCorr(m1))$vcov,
+                 as.data.frame(VarCorr(m1_sens))$vcov)
+) |>
+  kable(digits = 2)
+
+exp(cbind(M1 = fixef(m1), M1_sens = fixef(m1_sens)))
+```
+Residual diagnostics for m1 were assessed with simulation-based (DHARMa) residuals, which are appropriate for binary outcomes where conventional residuals are uninformative (1,000 simulations). The residuals showed no evidence of misfit, the QQ plot followed the expected uniform distribution (Kolmogorov–Smirnov test, p = .71), there was no over- or under-dispersion (p = .80), and residuals showed no systematic pattern against model predictions. A bootstrapped outlier test identified one extreme residual among 2,057 observations, which is not more than expected by chance (p = .70). When residuals were aggregated to the agency level, uniformity (p = .07), dispersion (p = .83), and outlier tests (p = 1.00) were also non-significant, although the agency-level QQ plot shows a slight systematic deviation. With only 40 agencies, this suggests the normal distribution assumed for the agency random effects may be an imperfect approximation, but there is no strong evidence of misfit.
+
+The main analysis excluded 60 use cases that agencies had not classified (ex., "too new to assess"). Refitting m1 with these cases coded as not impacting (n = 2,117) produced nearly identical results: the agency variance changed from 2.74 to 2.66, and all key odds ratios kept the same direction and similar magnitude (e.g., health 20.8 vs. 20.9; law & justice 17.8 vs. 17.3; pilot 0.29 vs. 0.27; commercial AI 0.45 vs. 0.47). The conclusions do not depend on how unassessed use cases are handled.
+
+Adding a middle level also improved fit relative to the two-level model, AIC fell from 912.5 (M1) to 895.6 with agency × topic groups and to 857.3 with bureaus. Together with the variance estimates, this indicates that classification practices vary meaningfully within agencies as well as between them. Because the research question concerns agencies and 40% of bureaus contain a single use case, M1 is retained as the main model, with the three-level results reported as evidence that organizational variation extends below the agency level.
+
+## Save Models
+```{r save-models}
+saveRDS(m0, here("outputs", "m0.rds"))
+saveRDS(m1, here("outputs", "m1.rds"))
+saveRDS(m2, here("outputs", "m2.rds"))
+saveRDS(m_bureau, here("outputs", "m_bureau.rds"))
+saveRDS(m_agtopic, here("outputs", "m_agtopic.rds"))
+saveRDS(m1_sens, here("outputs", "m1_sens.rds"))
+saveRDS(ai_2, here("data", "clean", "ai_model_data.rds"))
+```
+
+## Tables and Figures Added
+```{r tbl-models}
+#| tbl-cap: "Multilevel logistic models of classification as rights- or safety-impacting. Odds ratios with 95% confidence intervals in brackets. Reference categories: mission-enabling (topic), operational (stage), non-commercial AI."
+models <- list("M0: Empty" = m0,
+               "M1: Use-case predictors" = m1,
+               "M2: + Completeness" = m2)
+
+agency_var <- sapply(models, \(m) as.data.frame(VarCorr(m))$vcov)
+icc_vals   <- agency_var / (agency_var + pi^2 / 3)
+
+extra_rows <- data.frame(
+  term = c("Agency variance", "ICC (latent)"),
+  rbind(sprintf("%.2f", agency_var), sprintf("%.2f", icc_vals)),
+  check.names = FALSE
+)
+names(extra_rows)[-1] <- names(models)
+
+modelsummary(
+  models,
+  exponentiate = TRUE,
+  statistic = "conf.int",
+  coef_omit = "SD",
+  coef_rename = c(
+    "topicdiplomacy_trade"     = "Topic: Diplomacy & trade",
+    "topiceducation_workforce" = "Topic: Education & workforce",
+    "topicother"               = "Topic: Other",
+    "topicgov_services"        = "Topic: Government services",
+    "topichealth"              = "Topic: Health",
+    "topiclaw_justice"         = "Topic: Law & justice",
+    "topictransportation"      = "Topic: Transportation",
+    "stagepilot"               = "Stage: Pilot",
+    "stagepre_deployment"      = "Stage: Pre-deployment",
+    "stageretired"             = "Stage: Retired",
+    "commercial_ai"            = "Commercial AI product",
+    "completeness_10"          = "Disclosure completeness (per 10 pts)"
+  ),
+  gof_map = c("nobs", "aic", "bic"),
+  add_rows = extra_rows,
+  fmt = 2
+)
+```
+
+### Forest Fig
+```{r fig-forest}
+#| fig-cap: "Odds ratios from M1 with 95% Wald confidence intervals (log scale). Points to the right of the dashed line indicate higher odds of being classified as impacting than the reference category (mission-enabling topic; operational stage; non-commercial AI). Estimates are conditional on agency."
+#| fig-width: 8
+#| fig-height: 5
+or_df <- exp(cbind(OR = fixef(m1),
+                   confint(m1, parm = "beta_", method = "Wald"))) |>
+  as.data.frame() |>
+  rownames_to_column("term") |>
+  rename(lower = `2.5 %`, upper = `97.5 %`) |>
+  filter(term != "(Intercept)") |>
+  mutate(
+    group = case_when(
+      str_starts(term, "topic") ~ "Topic (vs. mission-enabling)",
+      str_starts(term, "stage") ~ "Stage (vs. operational)",
+      TRUE                      ~ "Commercial AI (vs. not)"
+    ),
+    label = term |>
+      str_remove("^topic|^stage") |>
+      str_replace_all("_", " ") |>
+      str_to_sentence() |>
+      str_replace("Gov services", "Government services") |>
+      str_replace("Law justice", "Law & justice") |>
+      str_replace("Pre deployment", "Pre-deployment") |>
+      str_replace("Commercial ai", "Commercial AI product")
+  )
+
+ggplot(or_df, aes(x = OR, y = fct_reorder(label, OR))) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_linerange(aes(xmin = lower, xmax = upper), colour = "grey55") +
+  geom_point(size = 2.5) +
+  scale_x_log10(breaks = c(0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50)) +
+  facet_grid(group ~ ., scales = "free_y", space = "free_y") +
+  labs(title = "What predicts classification as rights- or safety-impacting?",
+       x = "Odds ratio (log scale)", y = NULL) +
+  theme_minimal() +
+  theme(strip.text.y = element_text(angle = 0, hjust = 0),
+        plot.title.position = "plot")
+
+ggsave(here("outputs", "figs", "fig-forest.png"))
+```
+
+```{r fig-aic}
+#| fig-cap: "AIC for each model (lower indicates better fit after penalizing complexity). All models use the same 2,057 use cases. M1 (red) is the main model."
+#| fig-width: 8
+#| fig-height: 3.5
+glm_no_agency <- glm(impacting ~ 1, data = ai, family = binomial)
+
+aic_df <- tibble(
+  model = c("No agency effect (logistic)",
+            "M0: Empty (agency intercept)",
+            "M1: Use-case predictors (main model)",
+            "M2: + Disclosure completeness",
+            "M1 + agency × topic level",
+            "M1 + bureau level"),
+  AIC = c(AIC(glm_no_agency), AIC(m0), AIC(m1),
+          AIC(m2), AIC(m_agtopic), AIC(m_bureau)),
+  main = model == "M1: Use-case predictors (main model)"
+)
+
+ggplot(aic_df, aes(x = AIC, y = fct_reorder(model, AIC, .desc = TRUE))) +
+  geom_vline(xintercept = AIC(m1), linetype = "dashed", colour = "grey60") +
+  geom_point(aes(colour = main), size = 3, show.legend = FALSE) +
+  geom_text(aes(label = round(AIC, 1)), hjust = -0.3, size = 3.2) +
+  scale_colour_manual(values = c(`TRUE` = "firebrick", `FALSE` = "black")) +
+  scale_x_continuous(expand = expansion(mult = c(0.05, 0.12))) +
+  labs(title = "Model fit comparison",
+       x = "AIC (lower = better fit)", y = NULL) +
+  theme_minimal()
+  theme(plot.title.position = "plot")
+  
+ggsave(here("outputs", "figs", "fig-aic.png"))
+```
 
 
 
