@@ -1,4 +1,4 @@
-# Agency Variation in Self-Classified AI Risk
+# AI Risk Classification Across Federal Agencies
 
 **A multilevel analysis of the 2024 Federal AI Use Case Inventory**
 
