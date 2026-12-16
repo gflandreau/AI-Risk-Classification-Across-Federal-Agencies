@@ -1,18 +1,25 @@
 ---
-title: "Report"
+title: "Agency Variation in Self-Classified AI Risk: A Multilevel Analysis of the 2024 Federal AI Use Case Inventory"
 author: "Grace Flandreau"
 format:
   html:
     embed-resources: true
     toc: true
+    fig-cap-location: top
+    tbl-cap-location: top
 execute:
+  echo: false
   warning: false
   message: false
 ---
 
-## Setup
 ```{r setup}
-library(tidyverse)
+library(dplyr)
+library(ggplot2)
+library(forcats)
+library(ggrepel)
+library(stringr)
+library(tibble)
 library(here)
 library(lme4)
 library(knitr)
@@ -24,7 +31,7 @@ ai_all <- readRDS(here("data", "clean", "ai_inventory_clean.rds"))
 ai_model <- readRDS(here("data", "clean", "ai_model_data.rds"))
 
 # fitted models (from 03_models.qmd)
-null_model <- readRDS(here("outputs", "null_model.rds"))
+m0 <- readRDS(here("outputs", "m0.rds"))
 m1 <- readRDS(here("outputs", "m1.rds"))
 m2 <- readRDS(here("outputs", "m2.rds"))
 m_bureau <- readRDS(here("outputs", "m_bureau.rds"))
@@ -32,13 +39,23 @@ m_agtopic <- readRDS(here("outputs", "m_agtopic.rds"))
 m1_sens <- readRDS(here("outputs", "m1_sens.rds"))
 ```
 
-# Agency Variation in Self-Classified AI Risk: A multilevel Analysis of the 2024 Federal AI Use Case Inventory
-
 ## Introduction
 
+In 2024, 41 agencies reported 2,133 artificial intelligence (AI) use cases in the Federal AI Use Case Inventory. Under OMB Memorandum M-24-10, each agency was required to determine whether its use cases are rights-impacting, meaning the AI’s output is a principle basis for decisions that significantly affect people’s civil rights, civil liberties, privacy, equal opportunity, or access to critical government services, or safety-impacting, meaning it could significantly affect human life or well-being, the environment, or critical infrastructure (U.S. Office of Management and Budget 2024). Use cases identified as impacting must meet minimum risk-management practices, such as impact assessments, real-world testing, and ongoing monitoring.
+
+Although OMB provided the framework, agencies classify use-cases themselves. Certain categories of AI are presumed to be impacting, but an agency’s Chief AI Officer (CAIO) could determine otherwise. If classification depends on which agency is reported rather than on what the AI does, similar systems may receive different levels of oversight. This project asks: how much of the variation in risk classification is attributable to the reporting agency, and how much remains after accounting for what the AI is used for (topic area), its stage of development, and whether it is an off-the-shelf commercial product? To answer this, I use multilevel logistic regression models with use cases nested within agencies, which directly estimate the share of variation that lies between agencies.
+
 ## Data & Data Justification
-```{r}
-#| label: tbl-sample-flow
+
+The data come from the 2024 Federal AI Use Case Inventory, published by the Office of Management and Budget (OMB) on GitHub and archived on DataLumos. I used the repository’s v2 file, which contained 2,133 use-cases from the 41 agencies and matches OMB’s published totals. The outcome, impacting, is coded 1 if the agency classified the use case as rights-impacting, safety-impacting, or both, and 0 if it is classified as neither. 60 use cases had no classification and since assigning them a value would be a guess, they are excluded from the main analysis, and a sensitivity analysis codes them as 0.
+
+Topic area appeared under roughly 25 labels, because agencies wrote in variants of OMB’s official categories and listed several topics. I collapsed these into the 10 official topics plus “other,” assigning multi-topic entries to the first topic listed and technique labels (ex. Deep Learning) to “other.” Three topics contained no impacting use cases, which would cause quasi-complete separation in a logistic model. Because topic serves as a control rather than a focal predictor, these were merged into “other,” leaving 8 categories. Stage of development combined OMB’s response options with a few agency write-ins, and included terms such as “Planned,” “Development,” and “Initiated.” I collapsed the write-in values into operational (889), pre-deployment (772), pilot (287), and retired (109). Commercial AI is coded 1 if the use case matches one of OMB's listed off-the-shelf AI products and 0 for "None of the above." Agencies that answered "N/A" are coded 0, since the question asks whether any listed product applies; true blanks are left missing. Finally, agency disclosure completeness measures the share of three optional inventory fields (personally identifiable information (PII), development method, and custom code) that each agency answered, ranging 0 (none answered) to 1 (all answered).
+
+PII is a plausible predictor of rights-impacting classification, but it was missing for about 48% of use cases and development method and custom code for about 50%. The Department of Justice (DOJ), which accounts for 124 of the 351 impacting cases, left all three black. Including these fields would have removed DOJ from the analysis, so they are used only through the completeness measure.
+
+After excluding the 60 unassessed use cases, 4 with no reported stage, and 12 with missing commercial AI status, the analytic sample contains 2,057 use cases. Use cases are nested in 337 bureaus, which are nested in 40 agencies. Agencies are highly unbalanced reporting between 1 and 271 use cases (median ≈ 20), and bureaus are small (median 2), with 40% containing a single use case.
+
+```{r tbl-sample-flow}
 #| tbl-cap: "Construction of the analytic sample."
 n_all        <- nrow(ai_all)
 n_unassessed <- sum(is.na(ai_all$impacting))
@@ -55,47 +72,286 @@ tibble(
   n = c(n_all, -n_unassessed, -n_no_stage, -n_no_comm, nrow(ai_model))
 ) |>
   kable(col.names = c("Step", "N"))
-
-# check: the steps should add up to the final sample
-stopifnot(n_all - n_unassessed - n_no_stage - n_no_comm == nrow(ai_model))
 ```
 
 ## Why a Multilevel Logistic Model?
 
+A key reason for using a multilevel logistic model is that use cases are not independent. Use cases from the same agency are classified by the same governance process and the interpretation of OMB’s guidance, so they share agency-level influences. Although 17% of all use cases are impacting, agency rates range from 0% to over 60%. 24 out of 40 agencies classified no use cases as impacting, including large reporters. Instead of ignoring the clustering, it is a main key to answering the research question, by trying to figure out the amount of agency-level variation.
+
 ```{r fig-within-topic}
-#| fig-cap: "Agency impacting rates within topic area (agency–topic combinations with at least 10 use cases). Point size shows number of use cases."
+#| fig-cap: "Agency impacting rates within topic area, for agency–topic combinations with at least 10 use cases. Each point is one agency within one topic; point size shows its number of use cases."
 #| fig-width: 8
 #| fig-height: 5
-label_df <- within_topic |>
-  filter(topic %in% c("health", "law_justice", "gov_services", "transportation"))
+topic_labels <- c(health = "Health", law_justice = "Law & justice",
+                  transportation = "Transportation", gov_services = "Government services",
+                  mission_enabling = "Mission-enabling", other = "Other",
+                  diplomacy_trade = "Diplomacy & trade",
+                  education_workforce = "Education & workforce")
 
-p_within <- ggplot(within_topic,
-                   aes(x = prop, 
-                       y = fct_reorder(topic, prop, .fun = max))) +
+within_topic <- ai_model |>
+  group_by(topic, agency) |>
+  summarise(n = n(), prop = mean(impacting), .groups = "drop") |>
+  filter(n >= 10) |>
+  mutate(topic = recode(as.character(topic), !!!topic_labels))
+
+label_df <- filter(within_topic, topic %in% c("Health", "Law & justice",
+                                              "Government services", "Transportation"))
+
+ggplot(within_topic, aes(x = prop, y = fct_reorder(topic, prop, .fun = max))) +
   geom_point(aes(size = n), alpha = 0.6) +
-  geom_text_repel(data = label_df, aes(label = agency),
-                  size = 3, direction = "y", 
-                  nudge_y = 0.3,
-                  min.segment.length = 0, seed = 1) +
-  scale_x_continuous(labels = scales::percent, 
-                     limits = c(0, 1)) +
+  ggrepel::geom_text_repel(data = label_df, aes(label = agency),
+                           size = 3, direction = "y", nudge_y = 0.3,
+                           min.segment.length = 0, seed = 1) +
+  scale_x_continuous(labels = scales::percent, limits = c(0, 1)) +
   scale_size_area(max_size = 5) +
-  labs(x = "Agency impacting rate within topic", 
+  labs(title = NULL,
+       x = "Share of use cases classified as impacting, within topic",
        y = NULL, size = "Use cases") +
-  theme_minimal()
-p_within
-
-ggsave(here("outputs", "figs", "within_topic_rates.png"), p_within,
-       width = 8, height = 5, dpi = 300)
+  theme_minimal() +
+  theme(plot.title.position = "plot")
 ```
 
+Figure 1 shows each agency’s impacting rate within a topic area, for agency-topic combinations with at least 10 use cases. The most important pattern is that agencies classify the same type of AI very differently. For example, in the “health” topic, HHS has classified no use cases as being impacting, yet the VA has the highest number of impacting use cases. This has two implications for the model. Topic explains part of agency differences, because high-risk topics are concentrated in a few agencies, so topic must be included as a fixed effect to separate what the AI does with who reported it. But differences between agencies remain even within the same topic, so the model also needs an agency effect to capture what topic cannot explain.
 
+Because the outcome is binary, the model is a logistic regression. The agency effect is modeled as a random intercept rather than as a set of fixed agency indicators, for three reasons. First, the research question concerns how much agencies differ, which a random-effects model estimates directly as a single variance, fixed indicators would produce 39 separate contrasts but no summary of overall variation. Second, with fixed indicators, the 24 agencies with no impacting use cases would have infinitely negative estimates, while random effects keep these estimates finite through pooling. Third, fixed indicators would absorb all differences between agencies, making it impossible to test agency-level explanations such as disclosure completeness. Random intercepts also apply partial pooling, each pooling’s estimate is a weighted compromise between its own data and the overall pattern, so large agencies such as VA keep estimates close to their own rates, while small agencies are pulled toward the typical agency.
 
+The main model has two levels, use cases nested within agencies, because the research question concerns agencies and because bureaus are too sparse to estimate reliability as a separate level, the median bureau contains two use cases, and 40% only contain one. Three-level models that add bureau to agency x topic groups are fit as sensitivity analyses.
 
+## Model Building
 
+The model strategy follows a sequence of nested models, each answering one question. All are logistic multilevel models fit with glmer( ) in the lme4 package in R, with a random intercept for agency. The empty model (M0) contains only the agency random intercept and asks how much of the variation in classification lies between agencies. M1 added topic area, stage of development, and commercial AI status to ask how much of that variation reflects what agencies use AI for and how far along these systems are. M2 added agency disclosure completeness to test an alternative explanation, which is whether the remaining agency differences reflect how thoroughly agencies report in general. Building the models in this order shows how the agency variance changes as each set of explanations is added.
 
+Several decisions support valid estimation and clear interpretation. Mission-enabling (internal agency support) serves as the topic reference category because it is the largest (n = 853) and lowest risk topic. As for the stage of development predictor, operational use cases are the reference stage, because AI in active use directly informs agency decisions and is where M-24-10’s minimum practices primarily apply. Non-commercial AI is the reference for commercial status. Models were fit with the bobyqa optimizer after the default produced a convergence warning, and all models use the same 2,057 use-cases so they can be compared directly.
 
+Models are compared with likelihood ratio tests and AIC/BIC. Agency-level variation is summarized with the latent ICC, the proportional change in variance (PCV) as predictors are added, and the median odds ratio (MOR). The final model is the simplest one that meaningfully improves fit, this is M1.
 
+## Results
 
+The empty model (M0) shows that the reporting agency is strongly associated with how a use case is classified. Adding an agency random intercept substantially improves fit over a logistic regression that ignores agency (1878.5 -\> 1154.3). The agency variance is 5.78 (SD = 2.40), giving a latent-scale ICC of 0.64, which suggests that about 64% of the variation in the underlying propensity to classify a use case as impacting lies between agencies. Equivalently, the median odds ratio is 9.9 (Merlo et al., 2006), meaning that for two randomly chosen agencies, a use case’s odds of being classified as impacting would typically be about ten times higher in one than the other. For a typical agency, the predicted probability is only 1.4%, far below the overall rate of 17%, because of a few large agencies, VA and DOJ especially, classify more than half their use cases as impacting.
 
+```{r tbl-models}
+#| tbl-cap: "Multilevel logistic models of classification as rights- or safety-impacting. Odds ratios with 95% confidence intervals in brackets. Reference categories: mission-enabling (topic), operational (stage), non-commercial AI."
+models <- list("M0: Empty" = m0,
+               "M1: Use-case predictors" = m1,
+               "M2: + Completeness" = m2)
 
+agency_var <- sapply(models, \(m) as.data.frame(VarCorr(m))$vcov)
+icc_vals   <- agency_var / (agency_var + pi^2 / 3)
+
+extra_rows <- data.frame(
+  term = c("Agency variance", "ICC (latent)"),
+  rbind(sprintf("%.2f", agency_var), sprintf("%.2f", icc_vals)),
+  check.names = FALSE
+)
+names(extra_rows)[-1] <- names(models)
+
+modelsummary(
+  models,
+  exponentiate = TRUE,
+  statistic = "conf.int",
+  coef_omit = "SD",
+  coef_rename = c(
+    "topicdiplomacy_trade"     = "Topic: Diplomacy & trade",
+    "topiceducation_workforce" = "Topic: Education & workforce",
+    "topicother"               = "Topic: Other",
+    "topicgov_services"        = "Topic: Government services",
+    "topichealth"              = "Topic: Health",
+    "topiclaw_justice"         = "Topic: Law & justice",
+    "topictransportation"      = "Topic: Transportation",
+    "stagepilot"               = "Stage: Pilot",
+    "stagepre_deployment"      = "Stage: Pre-deployment",
+    "stageretired"             = "Stage: Retired",
+    "commercial_ai"            = "Commercial AI product",
+    "completeness_10"          = "Disclosure completeness (per 10 pts)"
+  ),
+  gof_map = c("nobs", "aic", "bic"),
+  add_rows = extra_rows,
+  fmt = 2
+)
+```
+
+Adding topic area, stage of development, and commercial AI status (M1) substantially improves fit (AIC 1154.3 -\> 912.5). These use-case characteristics account for roughly half of the between-agency variation. The agency variance falls from 5.78 to 2.74, a proportional change of about 53%. Part of what initially looked like agency differences reflects differences in the kinds of AI agencies use, such as VA’s concentration in health and DOJ’s in law enforcement. However, substantial variation remains. The ICC falls from 0.64 to 0.45, and the median odds ratio from 9.9 to 4.9. Two otherwise identical use cases submitted by two randomly chosen agencies would typically still differ about fivefold in their odds of being classified as impacting. This is consistent with Figure 1, which shows agencies classifying the same kinds of AI very differently. Because adding predictors rescales variance components in logistic models, the 53% should be read as approximate.
+
+```{r fig-forest}
+#| fig-cap: "Odds ratios from M1 with 95% Wald confidence intervals (log scale). Points to the right of the dashed line indicate higher odds of being classified as impacting than the reference category (mission-enabling topic; operational stage; non-commercial AI). Estimates are conditional on agency."
+#| fig-width: 8
+#| fig-height: 5
+or_df <- exp(cbind(OR = fixef(m1),
+                   confint(m1, parm = "beta_", method = "Wald"))) |>
+  as.data.frame() |>
+  rownames_to_column("term") |>
+  rename(lower = `2.5 %`, upper = `97.5 %`) |>
+  filter(term != "(Intercept)") |>
+  mutate(
+    group = case_when(
+      str_starts(term, "topic") ~ "Topic (vs. mission-enabling)",
+      str_starts(term, "stage") ~ "Stage (vs. operational)",
+      TRUE                      ~ "Commercial AI (vs. not)"
+    ),
+    label = term |>
+      str_remove("^topic|^stage") |>
+      str_replace_all("_", " ") |>
+      str_to_sentence() |>
+      str_replace("Gov services", "Government services") |>
+      str_replace("Law justice", "Law & justice") |>
+      str_replace("Pre deployment", "Pre-deployment") |>
+      str_replace("Commercial ai", "Commercial AI product")
+  )
+
+ggplot(or_df, aes(x = OR, y = fct_reorder(label, OR))) +
+  geom_vline(xintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_linerange(aes(xmin = lower, xmax = upper), colour = "grey55") +
+  geom_point(size = 2.5) +
+  scale_x_log10(breaks = c(0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50)) +
+  facet_grid(group ~ ., scales = "free_y", space = "free_y") +
+  labs(title = NULL,
+       x = "Odds ratio (log scale)", y = NULL) +
+  theme_minimal() +
+  theme(strip.text.y = element_text(angle = 0, hjust = 0),
+        plot.title.position = "plot")
+
+```
+
+Figure 2 shows the odds ratios from M1, which compare use cases within the same agency. Topic is the strongest predictor, relative to mission-enabling use cases, health (OR = 20.8), law & justice (17.8), and government services (6.9) have much higher odds of being classified as impacting. Transportation shows a similar estimate (17.3) but a wide confidence interval (\[4.8, 62.4\]) since it rests on few impacting cases. Use cases in pilot or pre-deployment have roughly 70% lower odds than operational ones, and off-the-shelf commercial AI products have about 55% lower odds. Because the baseline is low, these effects are more modest in absolute terms. For a typical agency, the predicted probability for an operational mission-enabling case is about 2%, compared with about 30% for health and 27% for law & justice. Adding agency disclosure completeness (M2) does not improve fit (AIC 912.5 -\> 914.5), its odds ratio is essentially 1, and the agency variance is virtually unchanged (2.74 -\> 2.72). Agency differences in classification do not reflect general reporting thoroughness, so M1 is retained as the final model.
+
+```{r agency-order}
+# M1 random effects with 95% intervals
+re_df <- as.data.frame(ranef(m1, condVar = TRUE)) |>
+  transmute(agency = as.character(grp),
+            est   = condval,
+            lower = condval - 1.96 * condsd,
+            upper = condval + 1.96 * condsd)
+
+# one shared order: lowest to highest random effect
+agency_order <- re_df |> arrange(est) |> pull(agency)
+```
+
+```{r fig-catplot}
+#| fig-cap: "Agency random intercepts from M1 with 95% intervals: each agency's deviation from a typical agency (log-odds) after accounting for topic, stage, and commercial AI status. Agencies are ordered from lowest to highest; the same order is used in the shrinkage plot."
+#| fig-width: 8
+#| fig-height: 6
+ggplot(re_df, aes(x = est, y = factor(agency, levels = agency_order))) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_linerange(aes(xmin = lower, xmax = upper), colour = "cadetblue3") +
+  geom_point() +
+  labs(title = NULL,
+       x = "Agency random effect (log-odds, relative to a typical agency)",
+       y = NULL) +
+  theme_minimal() +
+  theme(plot.title.position = "plot")
+```
+
+```{r fig-shrinkage}
+#| fig-cap: "Open circles show each agency's raw impacting rate (sized by number of use cases); black points show the empty model's estimate; grey lines show the shift. The dashed line is the predicted rate for a typical agency. Agencies are in the same order as the caterpillar plot."
+#| fig-width: 8
+#| fig-height: 8
+shrink <- ai_model |>
+  group_by(agency) |>
+  summarise(n = n(), raw = mean(impacting), .groups = "drop") |>
+  left_join(
+    as.data.frame(ranef(m0)) |>
+      transmute(agency = as.character(grp),
+                pooled = plogis(fixef(m0)[1] + condval)),
+    by = "agency"
+  ) |>
+  mutate(agency = factor(agency, levels = agency_order))
+
+ggplot(shrink, aes(y = agency)) +
+  geom_vline(xintercept = plogis(fixef(m0)[1]),
+             linetype = "dashed", colour = "cadetblue4") +
+  geom_segment(aes(x = raw, xend = pooled, yend = agency), colour = "grey60") +
+  geom_point(aes(x = raw, size = n), shape = 21, fill = "cadetblue1") +
+  geom_point(aes(x = pooled), size = 1.8) +
+  scale_x_continuous(labels = scales::percent) +
+  scale_size_area(max_size = 5) +
+  labs(title = NULL,
+       x = "Share of use cases classified as impacting",
+       y = NULL, size = "Use cases") +
+  theme_minimal() +
+  theme(plot.title.position = "plot")
+```
+
+Figure 3 shows each agency’s random intercept from M1, its deviation from a typical agency after accounting for topic, stage, and commercial AI status. VA and DOJ remain clearly above average, so their high rates are not fully explained by their concentration in health and law-enforcement AI, while HHS falls clearly below, classifying fewer use cases as impacting than its mix of AI would predict. Most small agencies have wide intervals overlapping zero. Figure 4 illustrates partial pooling, small agencies are pulled strongly toward the typical agency (OPM has a range from 100% to about 36%), while large agencies such as VA, DOJ, and DOI barely move.
+
+## Assumptions, Diagnostics and Limitations
+
+M1 initially produced a convergence warning with the default optimizer. After being refit with bobyqa, it converged without warnings, and the fit was not singular. Refitting with five optimizers produced the same log-likelihood (-443.26) and nearly identical estimates. Every topic and stage category contains at least two impacting cases, though sparse categories have wide confidence intervals. Simulation-based (DHARMa) residuals showed no evidence of misfit. Residuals were uniformly distributed with no over or under dispersion, no excess outliers, and no pattern against predicted values.
+
+Coding the 60 unassessed use cases as non impacting left results essentially unchanged. The agency variance moved from 2.74 to 2.66, and key odds ratios were nearly identical. To test whether the findings depend on how organizational structure is defined, M1 was refit with an additional level nested with agencies, bureau (337 groups) or agency x topic area (118 groups). Both models converged without problems. Table 3 shows that the agency variance remained substantial but smaller once a middle level was added (1.41 with bureaus; 1.98 with agency × topic), and that the middle level variances were large (4.19 and 2.45), indicating that classification also varies within agencies. Combined organizational variation accounted for roughly 57-63% of latent variation in every specification.
+
+```{r tbl-grouping}
+#| tbl-cap: "Variance components across grouping structures. All models include topic, stage, and commercial AI status. ICC is the share of latent variation at the agency and middle levels combined."
+grouping_models <- list(m1, m_bureau, m_agtopic)
+
+agency_var <- sapply(grouping_models, \(m) {
+  vc <- as.data.frame(VarCorr(m)); vc$vcov[vc$grp == "agency"]
+})
+middle_var <- c(NA,
+                as.data.frame(VarCorr(m_bureau))  |> filter(grp == "bureau_id")    |> pull(vcov),
+                as.data.frame(VarCorr(m_agtopic)) |> filter(grp == "agency_topic") |> pull(vcov))
+
+tibble(
+  Model = c("M1: Agency only (main model)",
+            "M1 + bureau level",
+            "M1 + agency × topic level"),
+  Groups = c("40 agencies", "337 bureaus", "118 agency–topic groups"),
+  `Agency variance` = agency_var,
+  `Middle-level variance` = middle_var,
+  `Organizational ICC` = (agency_var + coalesce(middle_var, 0)) /
+                         (agency_var + coalesce(middle_var, 0) + pi^2 / 3),
+  AIC = sapply(grouping_models, AIC)
+) |>
+  kable(digits = 2, na = "—")
+```
+
+Both three level models also fit better than M1 by AIC. M1 is retained as the main model because the research question concerns agencies and because bureaus are too sparse to estimate reliability (40% contain a single use case). The three level results indicate that classification practices differ between components of agencies, not only between agencies.
+
+```{r fig-aic}
+#| fig-cap: "AIC for each model (lower indicates better fit after penalizing complexity). All models use the same 2,057 use cases. M1 (red) is the main model."
+#| fig-width: 8
+#| fig-height: 3.5
+glm_no_agency <- glm(impacting ~ 1, data = ai_model, family = binomial)
+
+aic_df <- tibble(
+  model = c("No agency effect (logistic)",
+            "M0: Empty (agency intercept)",
+            "M1: Use-case predictors (main model)",
+            "M2: + Disclosure completeness",
+            "M1 + agency × topic level",
+            "M1 + bureau level"),
+  AIC = c(AIC(glm_no_agency), AIC(m0), AIC(m1),
+          AIC(m2), AIC(m_agtopic), AIC(m_bureau)),
+  main = model == "M1: Use-case predictors (main model)"
+)
+
+ggplot(aic_df, aes(x = AIC, y = fct_reorder(model, AIC, .desc = TRUE))) +
+  geom_vline(xintercept = AIC(m1), linetype = "dashed", colour = "grey60") +
+  geom_point(aes(colour = main), size = 3, show.legend = FALSE) +
+  geom_text(aes(label = round(AIC, 1)), hjust = -0.3, size = 3.2) +
+  scale_colour_manual(values = c(`TRUE` = "firebrick", `FALSE` = "black")) +
+  scale_x_continuous(expand = expansion(mult = c(0.05, 0.12))) +
+  labs(title = NULL,
+       x = "AIC (lower = better fit)", y = NULL) +
+  theme_minimal()
+  theme(plot.title.position = "plot")
+```
+
+Several limitations apply. The outcome is agencies’ own classification, not an independent risk assessment, so the data cannot show which classifications are correct. The inventory excludes the Department of Defense, the intelligence community, and most research uses, and some details are withheld from public release. With only 40 agencies, the analysis has limited power to detect agency-level predictors. Topic categories are broad, and a potentially important predictor, whether a use case involves personally identifiable information, could not be used because of missing data. Estimates are associations, not causal effects, and are conditional on agency. Finally, because the within-agency variance is fixed in logistic models, including the proportional change in variance, are appropriate.
+
+## Conclusion
+
+The main finding of the research conducted is that where a use-case is reported strongly predicts its risk classification. About 64% of the latent variation lies between agencies, and about half of that persists after accounting for what the AI does. As expected under M-24-10, health, law-enforcement, and operational AI were far more likely to be classified as impacting, but these characteristics do not explain why agencies classify similar AI so differently, and the sensitivity analyses show that this variance extends within agencies, across bureaus and topic areas. An important policy implication is that similar AI can receive different levels of oversight depending on which agency or component reports it. Clearer criteria and consistency audits of “neither” determinations could reduce this variance.
+
+In April 2025, OMB Memorandum M-25-21 rescinded M-24-10, replacing the separate rights and safety impacting categories with a single “high-impact” category and shifting determinations for presumed high-impact uses from Chief AI Officers alone to agency officials, with CAIO notification (U.S. Office Management and Budget 2025a). Because classification remains an agency determination under the new framework, the variation documented here is likely to remain relevant, although future inventories will not be directly comparable to the 2024 data. Inventories collected under M-25-21 will allow agencies to be followed over time, and the within-agency variation found in the sensitivity analyses merits closer study, using better organizational data such as bureau mission, and agency-level characteristics, such as governance structure. Expanding on how the government regulates AI use will be pivotal in the next few years, so understanding how it’s being addressed is a topic that is important to follow as AI advances.
+
+## References
+
+Gelman, Andrew, and Jennifer Hill. 2007. Data Analysis Using Regression and Multilevel/Hierarchical Models. New York: Cambridge University Press.
+
+Merlo, Juan, Basile Chaix, Henrik Ohlsson, Anders Beckman, Kristina Johnell, Per Hjerpe, Lennart Råstam, and Klaus Larsen. 2006. "A Brief Conceptual Tutorial of Multilevel Analysis in Social Epidemiology: Using Measures of Clustering in Multilevel Logistic Regression to Investigate Contextual Phenomena." Journal of Epidemiology and Community Health 60 (4): 290–97. https://doi.org/10.1136/jech.2004.029454.
+
+U.S. Office of Management and Budget. 2024. "Advancing Governance, Innovation, and Risk Management for Agency Use of Artificial Intelligence." Memorandum M-24-10, March 28. Washington, DC: Executive Office of the President. https://www.whitehouse.gov/wp-content/uploads/2024/03/M-24-10-Advancing-Governance-Innovation-and-Risk-Management-for-Agency-Use-of-Artificial-Intelligence.pdf.
+
+U.S. Office of Management and Budget. 2025a. "Accelerating Federal Use of AI through Innovation, Governance, and Public Trust." Memorandum M-25-21, April 3. Washington, DC: Executive Office of the President. https://www.whitehouse.gov/wp-content/uploads/2025/02/M-25-21-Accelerating-Federal-Use-of-AI-through-Innovation-Governance-and-Public-Trust.pdf.
+
+U.S. Office of Management and Budget. 2025b. "2024 Federal AI Use Case Inventory." Data set. GitHub. https://github.com/ombegov/2024-Federal-AI-Use-Case-Inventory.
